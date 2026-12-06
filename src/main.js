@@ -1,60 +1,180 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { createFarm } from './objects.js'
 import './style.css'
-import heroImg from './assets/hero.png'
-import javascriptLogo from './assets/javascript.svg'
-import viteLogo from './assets/vite.svg'
-import { setupCounter } from './counter.js'
+
+const sectors = [1, 2, 3, 4]
 
 document.querySelector('#app').innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${javascriptLogo}" class="framework" alt="JavaScript logo"/>
-    <img src="${viteLogo}" class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.js</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+  <div class="dashboard">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="IrrigaBot 3D, início">
+        <span class="brand-mark" aria-hidden="true">I</span>
+        <span class="brand-name">IrrigaBot<span>3D</span></span>
+      </a>
+      <div class="topbar-status">
+        <span class="status-dot" aria-hidden="true"></span>
+        Ambiente 3D ativo
+      </div>
+    </header>
 
-<div class="ticks"></div>
+    <main class="workspace">
+      <section class="scene-column" aria-labelledby="page-title">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">SIMULADOR DE IRRIGAÇÃO</p>
+            <h1 id="page-title">Painel de controle</h1>
+          </div>
+          <span class="preview-tag">PRÉVIA</span>
+        </div>
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src="${viteLogo}" alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript" target="_blank">
-          <img class="button-icon" src="${javascriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
+        <section class="scene-panel" aria-label="Visualização do ambiente 3D">
+          <div id="scene-container" class="scene-container">
+            <div class="scene-placeholder">
+              <span class="scene-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none">
+                  <path d="M7 17.5 24 8l17 9.5v19L24 46 7 36.5v-19Z" />
+                  <path d="m7.5 17.5 16.5 9 16.5-9M24 27v18M15.5 12.8 32 22" />
+                </svg>
+              </span>
+              <h2>Ambiente 3D</h2>
+              <p>A visualização da propriedade será exibida aqui.</p>
+            </div>
+            <span class="scene-label">VISUALIZAÇÃO DA PROPRIEDADE</span>
+          </div>
+        </section>
 
-<div class="ticks"></div>
-<section id="spacer"></section>
+        <div class="overview-heading">
+          <div>
+            <p class="eyebrow">ACOMPANHAMENTO</p>
+            <h2>Visão geral</h2>
+          </div>
+          <span class="overview-note">Indicadores disponíveis após integração</span>
+        </div>
+
+        <section class="metrics-grid" aria-label="Indicadores gerais">
+          <article class="metric-card">
+            <span class="metric-icon metric-icon-green" aria-hidden="true">▦</span>
+            <div>
+              <p class="metric-label">Setores</p>
+              <p class="metric-value">04</p>
+            </div>
+          </article>
+          <article class="metric-card">
+            <span class="metric-icon metric-icon-blue" aria-hidden="true">◉</span>
+            <div>
+              <p class="metric-label">Irrigação ativa</p>
+              <p class="metric-value metric-pending">—</p>
+            </div>
+          </article>
+          <article class="metric-card">
+            <span class="metric-icon metric-icon-amber" aria-hidden="true">⌁</span>
+            <div>
+              <p class="metric-label">Umidade média</p>
+              <p class="metric-value metric-pending">—</p>
+            </div>
+          </article>
+        </section>
+      </section>
+
+      <aside class="control-panel" aria-labelledby="sectors-title">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">PROPRIEDADE</p>
+            <h2 id="sectors-title">Setores de plantio</h2>
+          </div>
+          <span class="sector-count">04</span>
+        </div>
+        <p class="panel-description">Acompanhe os dados de cada área.</p>
+
+        <div class="sector-list">
+          ${sectors.map((sector) => `
+            <article class="sector-card" aria-labelledby="sector-${sector}-title">
+              <div class="sector-card-top">
+                <div class="sector-title-wrap">
+                  <span class="sector-number">${String(sector).padStart(2, '0')}</span>
+                  <h3 id="sector-${sector}-title">Setor ${String(sector).padStart(2, '0')}</h3>
+                </div>
+                <span class="sector-state">
+                  <span class="state-dot" aria-hidden="true"></span>
+                  Aguardando dados
+                </span>
+              </div>
+              <div class="sector-reading">
+                <span>Umidade do solo</span>
+                <strong aria-label="Umidade indisponível">—<small>%</small></strong>
+              </div>
+              <div class="reading-track" aria-hidden="true"><span></span></div>
+              <button class="sector-action" type="button" disabled>
+                Controle em integração
+              </button>
+            </article>
+          `).join('')}
+        </div>
+
+        <p class="panel-footnote">
+          Os controles e indicadores serão habilitados quando os módulos de simulação estiverem integrados.
+        </p>
+      </aside>
+    </main>
+  </div>
 `
 
-setupCounter(document.querySelector('#counter'))
+const sceneContainer = document.getElementById('scene-container')
+
+if (!sceneContainer) {
+  throw new Error('O contêiner da cena 3D não foi encontrado.')
+}
+
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0xeaf1e9)
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100)
+camera.position.set(22, 20, 26)
+camera.lookAt(0, 0, 0)
+
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+renderer.domElement.className = 'scene-canvas'
+renderer.domElement.setAttribute('aria-label', 'Visualização 3D da propriedade agrícola')
+sceneContainer.prepend(renderer.domElement)
+
+const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0x6a573f, 2)
+scene.add(hemisphereLight)
+
+const directionalLight = new THREE.DirectionalLight(0xffffff, 2)
+directionalLight.position.set(12, 20, 10)
+scene.add(directionalLight)
+
+createFarm(scene)
+
+const controls = new OrbitControls(camera, renderer.domElement)
+controls.target.set(0, 0, 0)
+controls.enableDamping = true
+controls.minDistance = 12
+controls.maxDistance = 45
+controls.maxPolarAngle = Math.PI / 2.1
+
+sceneContainer.querySelector('.scene-placeholder')?.remove()
+
+const resizeScene = () => {
+  const width = sceneContainer.clientWidth
+  const height = sceneContainer.clientHeight
+
+  if (width === 0 || height === 0) return
+
+  camera.aspect = width / height
+  camera.updateProjectionMatrix()
+  renderer.setSize(width, height, false)
+}
+
+new ResizeObserver(resizeScene).observe(sceneContainer)
+resizeScene()
+
+const renderFrame = () => {
+  controls.update()
+  renderer.render(scene, camera)
+  requestAnimationFrame(renderFrame)
+}
+
+renderFrame()
