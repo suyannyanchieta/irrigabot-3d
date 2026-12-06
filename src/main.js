@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createFarm } from './objects.js'
 import { createEquipment } from './equipment.js'
+import { createIrrigationNetwork } from './irrigation.js'
 import './style.css'
 
 const sectors = [1, 2, 3, 4]
@@ -150,8 +151,9 @@ directionalLight.position.set(12, 20, 10)
 directionalLight.castShadow = true
 scene.add(directionalLight)
 
-createFarm(scene)
-createEquipment(scene)
+const { sectors: farmSectors } = createFarm(scene)
+const { pump } = createEquipment(scene)
+createIrrigationNetwork(scene, farmSectors, pump)
 
 const controls = new OrbitControls(camera, renderer.domElement)
 controls.target.set(0, 0, 0)
