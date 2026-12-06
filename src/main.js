@@ -1,86 +1,185 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { createFarm } from './objects.js'
+import { createEquipment } from './equipment.js'
+import './style.css'
 
-import './style.css';
-import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createFarm } from './objects.js';
-import { createEquipment } from './equipment.js';
+const sectors = [1, 2, 3, 4]
 
-// Criar a cena
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xbfd1e5);
+document.querySelector('#app').innerHTML = `
+  <div class="dashboard">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="IrrigaBot 3D, início">
+        <span class="brand-mark" aria-hidden="true">I</span>
+        <span class="brand-name">IrrigaBot<span>3D</span></span>
+      </a>
+      <div class="topbar-status">
+        <span class="status-dot" aria-hidden="true"></span>
+        Ambiente 3D ativo
+      </div>
+    </header>
 
-// Criar a câmera
-const camera = new THREE.PerspectiveCamera(
-  45,
-  window.innerWidth / window.innerHeight,
-  0.1,
-  1000
-);
+    <main class="workspace">
+      <section class="scene-column" aria-labelledby="page-title">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">SIMULADOR DE IRRIGAÇÃO</p>
+            <h1 id="page-title">Painel de controle</h1>
+          </div>
+          <span class="preview-tag">PRÉVIA</span>
+        </div>
 
-camera.position.set(22, 20, 22);
-camera.lookAt(0, 0, 0);
+        <section class="scene-panel" aria-label="Visualização do ambiente 3D">
+          <div id="scene-container" class="scene-container">
+            <div class="scene-placeholder">
+              <span class="scene-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none">
+                  <path d="M7 17.5 24 8l17 9.5v19L24 46 7 36.5v-19Z" />
+                  <path d="m7.5 17.5 16.5 9 16.5-9M24 27v18M15.5 12.8 32 22" />
+                </svg>
+              </span>
+              <h2>Ambiente 3D</h2>
+              <p>A visualização da propriedade será exibida aqui.</p>
+            </div>
+            <span class="scene-label">VISUALIZAÇÃO DA PROPRIEDADE</span>
+          </div>
+        </section>
 
-// Criar o renderizador
-const renderer = new THREE.WebGLRenderer({
-  antialias: true
-});
+        <div class="overview-heading">
+          <div>
+            <p class="eyebrow">ACOMPANHAMENTO</p>
+            <h2>Visão geral</h2>
+          </div>
+          <span class="overview-note">Indicadores disponíveis após integração</span>
+        </div>
 
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        <section class="metrics-grid" aria-label="Indicadores gerais">
+          <article class="metric-card">
+            <span class="metric-icon metric-icon-green" aria-hidden="true">▦</span>
+            <div>
+              <p class="metric-label">Setores</p>
+              <p class="metric-value">04</p>
+            </div>
+          </article>
+          <article class="metric-card">
+            <span class="metric-icon metric-icon-blue" aria-hidden="true">◉</span>
+            <div>
+              <p class="metric-label">Irrigação ativa</p>
+              <p class="metric-value metric-pending">—</p>
+            </div>
+          </article>
+          <article class="metric-card">
+            <span class="metric-icon metric-icon-amber" aria-hidden="true">⌁</span>
+            <div>
+              <p class="metric-label">Umidade média</p>
+              <p class="metric-value metric-pending">—</p>
+            </div>
+          </article>
+        </section>
+      </section>
 
-document.querySelector('#app').appendChild(renderer.domElement);
+      <aside class="control-panel" aria-labelledby="sectors-title">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">PROPRIEDADE</p>
+            <h2 id="sectors-title">Setores de plantio</h2>
+          </div>
+          <span class="sector-count">04</span>
+        </div>
+        <p class="panel-description">Acompanhe os dados de cada área.</p>
 
-// Iluminação ambiente
-const ambientLight = new THREE.HemisphereLight(
-  0xffffff,
-  0x665544,
-  2
-);
+        <div class="sector-list">
+          ${sectors.map((sector) => `
+            <article class="sector-card" aria-labelledby="sector-${sector}-title">
+              <div class="sector-card-top">
+                <div class="sector-title-wrap">
+                  <span class="sector-number">${String(sector).padStart(2, '0')}</span>
+                  <h3 id="sector-${sector}-title">Setor ${String(sector).padStart(2, '0')}</h3>
+                </div>
+                <span class="sector-state">
+                  <span class="state-dot" aria-hidden="true"></span>
+                  Aguardando dados
+                </span>
+              </div>
+              <div class="sector-reading">
+                <span>Umidade do solo</span>
+                <strong aria-label="Umidade indisponível">—<small>%</small></strong>
+              </div>
+              <div class="reading-track" aria-hidden="true"><span></span></div>
+              <button class="sector-action" type="button" disabled>
+                Controle em integração
+              </button>
+            </article>
+          `).join('')}
+        </div>
 
-scene.add(ambientLight);
+        <p class="panel-footnote">
+          Os controles e indicadores serão habilitados quando os módulos de simulação estiverem integrados.
+        </p>
+      </aside>
+    </main>
+  </div>
+`
 
-// Luz direcional
-const sunlight = new THREE.DirectionalLight(0xffffff, 2);
-sunlight.position.set(10, 20, 10);
-sunlight.castShadow = true;
+const sceneContainer = document.getElementById('scene-container')
 
-sunlight.shadow.mapSize.set(2048, 2048);
-sunlight.shadow.camera.left = -15;
-sunlight.shadow.camera.right = 15;
-sunlight.shadow.camera.top = 15;
-sunlight.shadow.camera.bottom = -15;
-
-scene.add(sunlight);
-
-// Criar o terreno e os setores
-const { terrain, sectors } = createFarm(scene);
-const { equipment, tank, pump } = createEquipment(scene);
-
-// Navegação com mouse
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 0, 0);
-controls.enableDamping = true;
-controls.maxPolarAngle = Math.PI / 2.1;
-controls.minDistance = 12;
-controls.maxDistance = 45;
-controls.update();
-
-// Redimensionar a tela
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
-
-// Animação
-function animate() {
-  requestAnimationFrame(animate);
-
-  controls.update();
-  renderer.render(scene, camera);
+if (!sceneContainer) {
+  throw new Error('O contêiner da cena 3D não foi encontrado.')
 }
 
-animate();
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0xeaf1e9)
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100)
+camera.position.set(22, 20, 26)
+camera.lookAt(0, 0, 0)
+
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+renderer.domElement.className = 'scene-canvas'
+renderer.domElement.setAttribute('aria-label', 'Visualização 3D da propriedade agrícola')
+sceneContainer.prepend(renderer.domElement)
+
+const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0x6a573f, 2)
+scene.add(hemisphereLight)
+
+const directionalLight = new THREE.DirectionalLight(0xffffff, 2)
+directionalLight.position.set(12, 20, 10)
+directionalLight.castShadow = true
+scene.add(directionalLight)
+
+createFarm(scene)
+createEquipment(scene)
+
+const controls = new OrbitControls(camera, renderer.domElement)
+controls.target.set(0, 0, 0)
+controls.enableDamping = true
+controls.minDistance = 12
+controls.maxDistance = 45
+controls.maxPolarAngle = Math.PI / 2.1
+
+sceneContainer.querySelector('.scene-placeholder')?.remove()
+
+const resizeScene = () => {
+  const width = sceneContainer.clientWidth
+  const height = sceneContainer.clientHeight
+
+  if (width === 0 || height === 0) return
+
+  camera.aspect = width / height
+  camera.updateProjectionMatrix()
+  renderer.setSize(width, height, false)
+}
+
+new ResizeObserver(resizeScene).observe(sceneContainer)
+resizeScene()
+
+const renderFrame = () => {
+  controls.update()
+  renderer.render(scene, camera)
+  requestAnimationFrame(renderFrame)
+}
+
+renderFrame()
