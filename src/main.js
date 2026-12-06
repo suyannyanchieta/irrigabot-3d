@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createFarm } from './objects.js'
+import { createEquipment } from './equipment.js'
 import './style.css'
 
 const sectors = [1, 2, 3, 4]
@@ -134,6 +135,8 @@ camera.position.set(22, 20, 26)
 camera.lookAt(0, 0, 0)
 
 const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 renderer.domElement.className = 'scene-canvas'
 renderer.domElement.setAttribute('aria-label', 'Visualização 3D da propriedade agrícola')
@@ -144,9 +147,11 @@ scene.add(hemisphereLight)
 
 const directionalLight = new THREE.DirectionalLight(0xffffff, 2)
 directionalLight.position.set(12, 20, 10)
+directionalLight.castShadow = true
 scene.add(directionalLight)
 
 createFarm(scene)
+createEquipment(scene)
 
 const controls = new OrbitControls(camera, renderer.domElement)
 controls.target.set(0, 0, 0)

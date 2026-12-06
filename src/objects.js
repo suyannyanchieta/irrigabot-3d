@@ -9,7 +9,7 @@ export function createFarm(scene) {
     roughness: 1
   });
 
-  const terrainGeometry = new THREE.BoxGeometry(20, 0.4, 20);
+  const terrainGeometry = new THREE.BoxGeometry(26, 0.4, 20);
 
   const terrain = new THREE.Mesh(terrainGeometry, groundMaterial);
 
@@ -20,12 +20,11 @@ export function createFarm(scene) {
 
   // Posições dos quatro setores
   const positions = [
-    [-5, -5],
-    [5, -5],
-    [-5, 5],
-    [5, 5]
+    [-0.5, -4.5],
+    [7.5, -4.5],
+    [-0.5, 4.5],
+    [7.5, 4.5]
   ];
-
   const sectors = [];
 
   // Construção dos setores
