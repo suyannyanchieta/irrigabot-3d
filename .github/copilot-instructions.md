@@ -40,6 +40,8 @@ Os nomes dos modulos acima sao os planejados na especificacao; verifique os arqu
 
 ## Regras de implementacao e validacao
 
+- Antes de iniciar uma task, crie e troque para uma branch propria a partir da branch-base atualizada; so entao desenvolva a solucao. Nao implemente diretamente em `main` nem misture tasks independentes na mesma branch.
+- Ao concluir a task, valide as alteracoes, faca um commit com uma mensagem clara e apresente um titulo e uma descricao de pull request prontos para copiar. Nao faca push nem crie o pull request sem pedido explicito.
 - Preserve a arquitetura e convencoes que ja existirem no repositorio; faca mudancas pequenas e restritas a responsabilidade da task.
 - Nao invente valores de umidade inicial, taxas de irrigacao/evapotranspiracao (`k_irrig` e `k_evap`), fluxo ou pressao. Se forem necessarios e nao estiverem definidos, solicite os valores ou mantenha-os como configuracao explicita a ser acordada.
 - Trate fluxo e pressao como opcionais ate que haja uma implementacao ou requisito definido.
