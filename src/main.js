@@ -1,3 +1,6 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { createFarm } from './objects.js'
 import './style.css'
 
 const sectors = [1, 2, 3, 4]
@@ -11,7 +14,7 @@ document.querySelector('#app').innerHTML = `
       </a>
       <div class="topbar-status">
         <span class="status-dot" aria-hidden="true"></span>
-        Interface em preparação
+        Ambiente 3D ativo
       </div>
     </header>
 
@@ -116,3 +119,62 @@ document.querySelector('#app').innerHTML = `
     </main>
   </div>
 `
+
+const sceneContainer = document.getElementById('scene-container')
+
+if (!sceneContainer) {
+  throw new Error('O contêiner da cena 3D não foi encontrado.')
+}
+
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0xeaf1e9)
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100)
+camera.position.set(22, 20, 26)
+camera.lookAt(0, 0, 0)
+
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+renderer.domElement.className = 'scene-canvas'
+renderer.domElement.setAttribute('aria-label', 'Visualização 3D da propriedade agrícola')
+sceneContainer.prepend(renderer.domElement)
+
+const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0x6a573f, 2)
+scene.add(hemisphereLight)
+
+const directionalLight = new THREE.DirectionalLight(0xffffff, 2)
+directionalLight.position.set(12, 20, 10)
+scene.add(directionalLight)
+
+createFarm(scene)
+
+const controls = new OrbitControls(camera, renderer.domElement)
+controls.target.set(0, 0, 0)
+controls.enableDamping = true
+controls.minDistance = 12
+controls.maxDistance = 45
+controls.maxPolarAngle = Math.PI / 2.1
+
+sceneContainer.querySelector('.scene-placeholder')?.remove()
+
+const resizeScene = () => {
+  const width = sceneContainer.clientWidth
+  const height = sceneContainer.clientHeight
+
+  if (width === 0 || height === 0) return
+
+  camera.aspect = width / height
+  camera.updateProjectionMatrix()
+  renderer.setSize(width, height, false)
+}
+
+new ResizeObserver(resizeScene).observe(sceneContainer)
+resizeScene()
+
+const renderFrame = () => {
+  controls.update()
+  renderer.render(scene, camera)
+  requestAnimationFrame(renderFrame)
+}
+
+renderFrame()
