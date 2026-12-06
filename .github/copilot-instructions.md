@@ -40,7 +40,8 @@ Os nomes dos modulos acima sao os planejados na especificacao; verifique os arqu
 
 ## Regras de implementacao e validacao
 
-- Antes de iniciar uma task, crie e troque para uma branch propria a partir da branch-base atualizada; so entao desenvolva a solucao. Nao implemente diretamente em `main` nem misture tasks independentes na mesma branch.
+- Ao assumir uma task, identifique e informe se ela depende do trabalho de outro integrante; quando houver dependencia, indique o integrante e a task especifica que precisa ser concluida ou acordada antes. Se nao houver, informe explicitamente que a task nao tem dependencia de outro integrante. Nao presuma dependencias nem avance sobre pre-requisitos indefinidos: combine-os com a equipe primeiro.
+- Antes de iniciar a implementacao de uma task, atualize a branch-base com `git pull --ff-only` e crie/troque para uma branch propria a partir dela. Nao implemente diretamente em `main` nem misture tasks independentes na mesma branch.
 - Ao concluir a task, valide as alteracoes, faca um commit com uma mensagem clara e apresente um titulo e uma descricao de pull request prontos para copiar. Nao faca push nem crie o pull request sem pedido explicito.
 - Nunca adicione trailers de coautoria, incluindo `Co-authored-by` ou atribuicao de commit ao Copilot, em mensagens de commit.
 - Preserve a arquitetura e convencoes que ja existirem no repositorio; faca mudancas pequenas e restritas a responsabilidade da task.
