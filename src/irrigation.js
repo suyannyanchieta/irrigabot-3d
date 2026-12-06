@@ -27,6 +27,7 @@ export function createIrrigationNetwork(scene, sectors, pump) {
   })
 
   const pipeRadius = 0.16
+  const networkHeight = 0.55
 
   function createPipeBetween(start, end, name) {
     const startVector = new THREE.Vector3(...start)
@@ -105,44 +106,58 @@ export function createIrrigationNetwork(scene, sectors, pump) {
     sector.add(sprinkler)
   }
 
-  // Conecta a saída superior da bomba à rede principal em z = 0.
-  const pumpWorldPosition = pump.getWorldPosition(new THREE.Vector3())
-  const pumpOutlet = pumpWorldPosition.clone()
-  pumpOutlet.x += pump.rotation.y === -Math.PI / 2 ? 0 : 0
-  pumpOutlet.y = 2.25
-  pumpOutlet.z = pumpWorldPosition.z
+  // Usa o centro da flange de saída no espaço local da bomba e converte para mundo.
+  const outletCenter = pump.localToWorld(new THREE.Vector3(0.85, 2.25, 0))
+  const outletHorizontalEnd = outletCenter.clone().add(new THREE.Vector3(1, 0, 0))
 
-  const mainStart = [pumpOutlet.x, 0.55, pumpOutlet.z]
-  const mainCenter = [-1.5, 0.55, pumpOutlet.z]
-  createPipeBetween(mainStart, mainCenter, 'main_pipe_pump_to_network')
+  // A conexão sai horizontalmente da flange; um trecho vertical curto a leva à altura da rede.
+  createPipeBetween(
+    outletCenter.toArray(),
+    outletHorizontalEnd.toArray(),
+    'pump_outlet_horizontal',
+  )
+  createPipeBetween(
+    outletHorizontalEnd.toArray(),
+    [outletHorizontalEnd.x, networkHeight, outletHorizontalEnd.z],
+    'pump_outlet_drop',
+  )
 
-  // Rede horizontal principal, atravessando os setores inferiores e superiores.
-  const mainWest = [-1.5, 0.55, -9]
-  const mainEast = [-1.5, 0.55, 9]
-  createPipeBetween(mainWest, mainEast, 'main_pipe_vertical')
+  const sectorCenters = sectors.map((sector) =>
+    sector.getWorldPosition(new THREE.Vector3()),
+  )
+  const sectorZValues = sectorCenters.map((center) => center.z)
+  const mainZ = (Math.min(...sectorZValues) + Math.max(...sectorZValues)) / 2
+  const mainStartX = outletHorizontalEnd.x
+  const mainEndX = Math.max(...sectorCenters.map((center) => center.x))
 
-  sectors.forEach((sector) => {
-    const sectorPosition = sector.position
+  // Alimentador curto até o corredor central e uma única linha principal entre os setores.
+  createPipeBetween(
+    [outletHorizontalEnd.x, networkHeight, outletHorizontalEnd.z],
+    [mainStartX, networkHeight, mainZ],
+    'feed_pipe_to_main',
+  )
+  createPipeBetween(
+    [mainStartX, networkHeight, mainZ],
+    [mainEndX, networkHeight, mainZ],
+    'main_pipe',
+  )
+
+  sectors.forEach((sector, index) => {
+    const center = sectorCenters[index]
 
     createSprinkler(sector)
 
-    const sectorCenter = [
-      sectorPosition.x,
-      0.55,
-      sectorPosition.z,
-    ]
-
-    // Ramificação horizontal a partir da rede principal até o centro do setor.
+    // Cada setor recebe um ramal direto do corredor central até o aspersor central.
     createPipeBetween(
-      [-1.5, 0.55, sectorPosition.z],
-      sectorCenter,
+      [center.x, networkHeight, mainZ],
+      [center.x, networkHeight, center.z],
       `branch_pipe_sector_${sector.userData.sectorId}`,
     )
 
-    // Tubo vertical curto ligando a ramificação ao aspersor central.
+    // Conecta o ramal ao pé do aspersor, preservando a altura da rede.
     createPipeBetween(
-      [sectorPosition.x, 0.55, sectorPosition.z],
-      [sectorPosition.x, 0.12, sectorPosition.z],
+      [center.x, networkHeight, center.z],
+      [center.x, 0.12, center.z],
       `sprinkler_riser_sector_${sector.userData.sectorId}`,
     )
   })
