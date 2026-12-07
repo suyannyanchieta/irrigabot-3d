@@ -357,6 +357,31 @@ h1 {
   background: #fff;
 }
 
+.sector-card.is-irrigating {
+  border-color: #b9d8bf;
+  background: #fbfdfb;
+  box-shadow: 0 5px 16px rgba(35, 123, 75, 0.08);
+}
+
+.sector-card.is-irrigating .sector-state,
+.sector-card.is-irrigating .state-dot {
+  color: var(--green);
+  background: var(--green);
+}
+
+.sector-action {
+  cursor: pointer;
+  border-color: #dfe8df;
+  background: #fff;
+  color: var(--green);
+}
+
+.sector-card.is-irrigating .sector-action {
+  border-color: #237b4b;
+  background: #237b4b;
+  color: #fff;
+}
+
 .sector-card-top,
 .sector-title-wrap {
   display: flex;

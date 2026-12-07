@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createFarm } from './objects.js'
 import { createEquipment } from './equipment.js'
 import { createIrrigationNetwork } from './irrigation.js'
+import { updateSprinklerRotation } from './animations.js'
 import './style.css'
 
 const sectors = [1, 2, 3, 4]
@@ -66,14 +67,14 @@ document.querySelector('#app').innerHTML = `
             <span class="metric-icon metric-icon-blue" aria-hidden="true">◉</span>
             <div>
               <p class="metric-label">Irrigação ativa</p>
-              <p class="metric-value metric-pending">—</p>
+              <p class="metric-value metric-pending" data-active-count>—</p>
             </div>
           </article>
           <article class="metric-card">
             <span class="metric-icon metric-icon-amber" aria-hidden="true">⌁</span>
             <div>
               <p class="metric-label">Umidade média</p>
-              <p class="metric-value metric-pending">—</p>
+              <p class="metric-value metric-pending" data-average-moisture>—</p>
             </div>
           </article>
         </section>
@@ -91,7 +92,7 @@ document.querySelector('#app').innerHTML = `
 
         <div class="sector-list">
           ${sectors.map((sector) => `
-            <article class="sector-card" aria-labelledby="sector-${sector}-title">
+            <article class="sector-card" data-sector-card="${sector}" aria-labelledby="sector-${sector}-title">
               <div class="sector-card-top">
                 <div class="sector-title-wrap">
                   <span class="sector-number">${String(sector).padStart(2, '0')}</span>
@@ -107,7 +108,7 @@ document.querySelector('#app').innerHTML = `
                 <strong aria-label="Umidade indisponível">—<small>%</small></strong>
               </div>
               <div class="reading-track" aria-hidden="true"><span></span></div>
-              <button class="sector-action" type="button" disabled>
+              <button class="sector-action" type="button" data-sector-action="${sector}" disabled>
                 Controle em integração
               </button>
             </article>
@@ -115,7 +116,7 @@ document.querySelector('#app').innerHTML = `
         </div>
 
         <p class="panel-footnote">
-          Os controles e indicadores serão habilitados quando os módulos de simulação estiverem integrados.
+          Os controles alteram o estado de irrigação dos setores e acionam os efeitos 3D correspondentes.
         </p>
       </aside>
     </main>
@@ -155,12 +156,78 @@ const { sectors: farmSectors } = createFarm(scene)
 const { pump } = createEquipment(scene)
 createIrrigationNetwork(scene, farmSectors, pump)
 
-const controls = new OrbitControls(camera, renderer.domElement)
-controls.target.set(0, 0, 0)
-controls.enableDamping = true
-controls.minDistance = 12
-controls.maxDistance = 45
-controls.maxPolarAngle = Math.PI / 2.1
+const SPRINKLER_ANGULAR_VELOCITY = Math.PI / 2
+const clock = new THREE.Clock()
+
+function updateSectorCard(sector) {
+  const sectorId = sector.userData.sectorId
+  const card = document.querySelector(`[data-sector-card="${sectorId}"]`)
+  if (!card) return
+
+  const isIrrigating = sector.userData.isIrrigating === true
+  const moisture = Number(sector.userData.moisture)
+
+  card.classList.toggle('is-irrigating', isIrrigating)
+  card.querySelector('.sector-state').innerHTML = `
+    <span class="state-dot" aria-hidden="true"></span>
+    ${isIrrigating ? 'Irrigando' : 'Irrigação parada'}
+  `
+
+  const moistureStrong = card.querySelector('.sector-reading strong')
+  moistureStrong.innerHTML = `${Number.isFinite(moisture) ? Math.round(moisture) : '—'}<small>%</small>`
+  moistureStrong.setAttribute(
+    'aria-label',
+    Number.isFinite(moisture) ? `Umidade ${Math.round(moisture)} por cento` : 'Umidade indisponível',
+  )
+
+  const moistureBar = card.querySelector('.reading-track span')
+  moistureBar.style.width = Number.isFinite(moisture) ? `${THREE.MathUtils.clamp(moisture, 0, 100)}%` : '0%'
+
+  const button = card.querySelector('.sector-action')
+  button.disabled = false
+  button.textContent = isIrrigating ? 'Parar irrigação' : 'Iniciar irrigação'
+  button.setAttribute('aria-pressed', String(isIrrigating))
+}
+
+function updateOverview() {
+  const activeCount = farmSectors.filter((sector) => sector.userData.isIrrigating).length
+  const moistureValues = farmSectors
+    .map((sector) => Number(sector.userData.moisture))
+    .filter(Number.isFinite)
+  const averageMoisture = moistureValues.length
+    ? moistureValues.reduce((total, moisture) => total + moisture, 0) / moistureValues.length
+    : null
+
+  const activeMetric = document.querySelector('[data-active-count]')
+  const averageMetric = document.querySelector('[data-average-moisture]')
+
+  activeMetric.textContent = String(activeCount).padStart(2, '0')
+  activeMetric.classList.remove('metric-pending')
+  averageMetric.textContent = averageMoisture === null ? '—' : `${Math.round(averageMoisture)}%`
+  averageMetric.classList.toggle('metric-pending', averageMoisture === null)
+
+  const overviewNote = document.querySelector('.overview-note')
+  overviewNote.textContent = activeCount === 0
+    ? 'Nenhum setor em irrigação'
+    : `${activeCount} ${activeCount === 1 ? 'setor ativo' : 'setores ativos'}`
+}
+
+for (const sector of farmSectors) {
+  updateSectorCard(sector)
+}
+updateOverview()
+
+document.querySelectorAll('[data-sector-action]').forEach((button) => {
+  button.addEventListener('click', () => {
+    const sectorId = Number(button.dataset.sectorAction)
+    const sector = farmSectors.find((item) => item.userData.sectorId === sectorId)
+    if (!sector) return
+
+    sector.userData.isIrrigating = !sector.userData.isIrrigating
+    updateSectorCard(sector)
+    updateOverview()
+  })
+})
 
 sceneContainer.querySelector('.scene-placeholder')?.remove()
 
@@ -178,7 +245,16 @@ const resizeScene = () => {
 new ResizeObserver(resizeScene).observe(sceneContainer)
 resizeScene()
 
+const controls = new OrbitControls(camera, renderer.domElement)
+controls.target.set(0, 0, 0)
+controls.enableDamping = true
+controls.minDistance = 12
+controls.maxDistance = 45
+controls.maxPolarAngle = Math.PI / 2.1
+
 const renderFrame = () => {
+  const deltaTime = Math.min(clock.getDelta(), 0.1)
+  updateSprinklerRotation(farmSectors, deltaTime, SPRINKLER_ANGULAR_VELOCITY)
   controls.update()
   renderer.render(scene, camera)
   requestAnimationFrame(renderFrame)
