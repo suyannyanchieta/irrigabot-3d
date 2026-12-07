@@ -1,4 +1,4 @@
-import * * as THREE from 'three'
+import * as THREE from 'three'
 
 /**
  * Cria os aspersores centralizados nos setores e a rede entre bomba e setores.
@@ -80,21 +80,17 @@ export function createIrrigationNetwork(scene, sectors, pump, tank) {
 
     scene.updateMatrixWorld(true)
 
-    const tankOutletWorld = tank.userData.outletCenter
-      .getWorldPosition(new THREE.Vector3())
-    const pumpInletWorld = pump.localToWorld(new THREE.Vector3(-2, 0.85, 0))
+    const tankOutlet = tank.userData.outletCenter
+    if (!(tankOutlet instanceof THREE.Object3D)) return
 
-    createPipeBetween(
-      tankOutletWorld,
-      new THREE.Vector3(pumpInletWorld.x, tankOutletWorld.y, tankOutletWorld.z),
-      'tank_supply_horizontal',
-    )
-    createPipeBetween(
-      new THREE.Vector3(pumpInletWorld.x, tankOutletWorld.y, tankOutletWorld.z),
-      pumpInletWorld,
-      'tank_supply_pump_connection',
-    )
+    const tankOutletWorld = tankOutlet.getWorldPosition(new THREE.Vector3())
+    const pumpInletWorld = pump.localToWorld(new THREE.Vector3(-2, 0.85, 0))
+    const elbow = new THREE.Vector3(pumpInletWorld.x, tankOutletWorld.y, tankOutletWorld.z)
+
+    createPipeBetween(tankOutletWorld, elbow, 'tank_supply_horizontal')
+    createPipeBetween(elbow, pumpInletWorld, 'tank_supply_pump_connection')
     createJoint(tankOutletWorld, 'tank_supply_outlet_joint')
+    createJoint(elbow, 'tank_supply_elbow')
     createJoint(pumpInletWorld, 'tank_supply_pump_joint')
   }
 
