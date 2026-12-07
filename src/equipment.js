@@ -115,6 +115,7 @@ export function createEquipment(scene) {
   tankOutlet.castShadow = true;
   tank.add(tankOutlet);
 
+  tank.userData.outletCenter = tankOutlet;
 
   equipment.add(tank);
 
@@ -276,6 +277,7 @@ export function createEquipment(scene) {
 
   inletFlange.rotation.z = Math.PI / 2;
   inletFlange.position.set(-2, 0.85, 0);
+  inletFlange.castShadow = true;
   pump.add(inletFlange);
 
   // CONEXÃO DE SAÍDA DE ÁGUA
@@ -298,7 +300,7 @@ export function createEquipment(scene) {
 
   // Flange superior da saída
   const outletFlange = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.29, 0.29, 0.12, 32),
+    new THREE.CylinderGeometry(0.29, 0.12, 0.12, 32),
     darkMaterial
   );
   outletFlange.position.set(0.85, 2.25, 0);
@@ -311,6 +313,9 @@ export function createEquipment(scene) {
 
   // Adicionar equipamentos à cena
   scene.add(equipment);
+
+  pump.updateWorldMatrix(true, true)
+  equipment.updateWorldMatrix(true, true)
 
   return {
     equipment,

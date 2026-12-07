@@ -154,8 +154,8 @@ directionalLight.castShadow = true
 scene.add(directionalLight)
 
 const { sectors: farmSectors } = createFarm(scene)
-const { pump } = createEquipment(scene)
-createIrrigationNetwork(scene, farmSectors, pump)
+const { pump, tank } = createEquipment(scene)
+createIrrigationNetwork(scene, farmSectors, pump, tank)
 
 const SPRINKLER_ANGULAR_VELOCITY = Math.PI / 2
 const clock = new THREE.Clock()
