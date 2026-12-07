@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
+const SOIL_TEXTURE_URL = new URL('./assets/agricultural-soil.svg', import.meta.url).href
+
 function configureShadows(root) {
   root.traverse((object) => {
     if (!object.isMesh) return
@@ -23,21 +25,36 @@ function configureShadows(root) {
 function normalizeModel(root) {
   const bounds = new THREE.Box3().setFromObject(root)
   const size = bounds.getSize(new THREE.Vector3())
-  const center = bounds.getCenter(new THREE.Vector3())
   const largestDimension = Math.max(size.x, size.y, size.z)
 
   if (largestDimension > 0) {
-    const scale = 0.58 / largestDimension
-    root.scale.setScalar(scale)
+    root.scale.setScalar(0.58 / largestDimension)
   }
 
   root.updateMatrixWorld(true)
   const normalizedBounds = new THREE.Box3().setFromObject(root)
   root.position.x -= normalizedBounds.getCenter(new THREE.Vector3()).x
   root.position.z -= normalizedBounds.getCenter(new THREE.Vector3()).z
-
   root.position.y -= normalizedBounds.min.y
   root.position.y += 0.15
+}
+
+function loadSoilTexture() {
+  const texture = new THREE.TextureLoader().load(
+    SOIL_TEXTURE_URL,
+    undefined,
+    undefined,
+    (error) => console.error('Não foi possível carregar a textura de solo agrícola.', error),
+  )
+
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.RepeatWrapping
+  texture.repeat.set(3, 3)
+  texture.anisotropy = 4
+  texture.name = 'agricultural_soil_tileable'
+
+  return texture
 }
 
 export function createFarm(scene) {
@@ -54,13 +71,14 @@ export function createFarm(scene) {
   terrain.receiveShadow = true
   scene.add(terrain)
 
+  const soilTexture = loadSoilTexture()
   const positions = [
     [-0.5, -4.5],
     [7.5, -4.5],
     [-0.5, 4.5],
     [7.5, 4.5],
   ]
-
+  const sectorTints = [0x76563b, 0x705238, 0x78583c, 0x72543a]
   const sectors = []
 
   positions.forEach(([x, z], index) => {
@@ -69,8 +87,9 @@ export function createFarm(scene) {
     sector.position.set(x, 0, z)
 
     const soilMaterial = new THREE.MeshStandardMaterial({
-      color: 0x65452f,
-      roughness: 0.88,
+      color: sectorTints[index],
+      map: soilTexture,
+      roughness: 0.96,
       metalness: 0,
     })
 
@@ -91,6 +110,7 @@ export function createFarm(scene) {
       sprinklerHead: null,
       particleSystem: null,
       soilMaterial,
+      soilBaseColor: soilMaterial.color.clone(),
       lettucePlants: [],
     }
 
