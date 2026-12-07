@@ -92,7 +92,8 @@ document.querySelector('#app').innerHTML = `
 
         <div class="sector-list">
           ${sectors.map((sector) => `
-            <article class="sector-card" data-sector-card="${sector}" aria-labelledby="sector-${sector}-title">
+            <article class="sector-card" data-sector-card="${sector}" aria-labelledby="sector-${sector}-title" tabindex="0">
+
               <div class="sector-card-top">
                 <div class="sector-title-wrap">
                   <span class="sector-number">${String(sector).padStart(2, '0')}</span>
@@ -252,9 +253,95 @@ controls.minDistance = 12
 controls.maxDistance = 45
 controls.maxPolarAngle = Math.PI / 2.1
 
+const raycaster = new THREE.Raycaster()
+const pointer = new THREE.Vector2()
+const selectionHelper = new THREE.BoxHelper(new THREE.Group(), 0x237b4b)
+selectionHelper.visible = false
+selectionHelper.name = 'sector_selection_helper'
+scene.add(selectionHelper)
+
+let selectedSector = null
+
+function selectSector(sector) {
+  selectedSector = sector
+
+  document.querySelectorAll('[data-sector-card]').forEach((card) => {
+    const sectorId = Number(card.dataset.sectorCard)
+    const isSelected = sector?.userData?.sectorId === sectorId
+    card.classList.toggle('is-selected', isSelected)
+  })
+
+  if (!(sector instanceof THREE.Group)) {
+    selectionHelper.visible = false
+    return
+  }
+
+  selectionHelper.setFromObject(sector)
+  selectionHelper.visible = true
+}
+
+function findSectorAtPointer(event) {
+  const bounds = renderer.domElement.getBoundingClientRect()
+  pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1
+  pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1
+
+  raycaster.setFromCamera(pointer, camera)
+  const intersections = raycaster.intersectObjects(farmSectors, true)
+
+  for (const intersection of intersections) {
+    let object = intersection.object
+    while (object) {
+      if (farmSectors.includes(object)) return object
+      object = object.parent
+    }
+  }
+
+  return null
+}
+
+let pointerStart = null
+
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  pointerStart = { x: event.clientX, y: event.clientY }
+})
+
+renderer.domElement.addEventListener('pointerup', (event) => {
+  if (!pointerStart) return
+
+  const movement = Math.hypot(
+    event.clientX - pointerStart.x,
+    event.clientY - pointerStart.y,
+  )
+  pointerStart = null
+
+  if (movement > 6) return
+  selectSector(findSectorAtPointer(event))
+})
+
+renderer.domElement.addEventListener('pointerleave', () => {
+  pointerStart = null
+})
+
+document.querySelectorAll('[data-sector-card]').forEach((card) => {
+  const sectorId = Number(card.dataset.sectorCard)
+
+  card.addEventListener('click', () => {
+    const sector = farmSectors.find((item) => item.userData.sectorId === sectorId)
+    if (sector) selectSector(sector)
+  })
+
+  card.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    const sector = farmSectors.find((item) => item.userData.sectorId === sectorId)
+    if (sector) selectSector(sector)
+  })
+})
+
 const renderFrame = () => {
   const deltaTime = Math.min(clock.getDelta(), 0.1)
   updateSprinklerRotation(farmSectors, deltaTime, SPRINKLER_ANGULAR_VELOCITY)
+  if (selectedSector) selectionHelper.setFromObject(selectedSector)
   controls.update()
   renderer.render(scene, camera)
   requestAnimationFrame(renderFrame)
