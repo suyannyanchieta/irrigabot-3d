@@ -6,6 +6,7 @@ import {
   disposeWaterParticleSystem,
   updateSprinklerRotation,
   updateWaterParticles,
+  WATER_PARTICLE_CONFIG,
 } from '../src/animations.js'
 
 const angularVelocity = 2
@@ -140,6 +141,44 @@ test('emits water particles while irrigation is active', () => {
   assert.ok(countActive(sector.userData.particleSystem) > 0)
 })
 
+test('balances particles between nozzles when one particle is emitted per frame', () => {
+  const scene = new THREE.Scene()
+  const sector = createParticleSector()
+  scene.add(sector)
+  const particleSystem = createWaterParticleSystem(sector, scene, {
+    ...particleOptions,
+    particleCount: 100,
+    emissionRate: 30,
+    surfaceY: -1000,
+  })
+
+  for (let frame = 0; frame < 60; frame += 1) {
+    updateWaterParticles([sector], 1 / 30)
+  }
+
+  const emittedVelocities = particleSystem.userData.particleVelocities.slice(0, 60 * 3)
+  const leftEmissions = Array.from({ length: 60 }, (_, index) => emittedVelocities[index * 3])
+    .filter((velocityX) => velocityX < 0).length
+  const rightEmissions = 60 - leftEmissions
+
+  assert.equal(leftEmissions, 30)
+  assert.equal(rightEmissions, 30)
+})
+
+test('uses the requested initial water intensity and appearance', () => {
+  const scene = new THREE.Scene()
+  const sector = createParticleSector()
+  scene.add(sector)
+  const particleSystem = createWaterParticleSystem(sector, scene, WATER_PARTICLE_CONFIG)
+
+  assert.equal(WATER_PARTICLE_CONFIG.particleCount, 600)
+  assert.equal(WATER_PARTICLE_CONFIG.emissionRate, 360)
+  assert.equal(WATER_PARTICLE_CONFIG.initialSpeed, 5.5)
+  assert.equal(WATER_PARTICLE_CONFIG.dispersionAngle, 0.22)
+  assert.equal(WATER_PARTICLE_CONFIG.particleSize, 0.08)
+  assert.equal(particleSystem.material.opacity, 0.9)
+})
+
 test('stops emission when irrigation is disabled', () => {
   const scene = new THREE.Scene()
   const sector = createParticleSector()
@@ -236,25 +275,32 @@ test('recycles particles and reuses the same Float32 buffers', () => {
   assert.ok(countActive(particleSystem) > 0)
 })
 
-test('supports different deltaTime values consistently', () => {
-  const finalCounts = [30, 60, 120].map((frameRate) => {
+test('balances configured emission across 30, 60, and 120 FPS', () => {
+  const nozzleCountsByFrameRate = [30, 60, 120].map((frameRate) => {
     const scene = new THREE.Scene()
     const sector = createParticleSector()
     scene.add(sector)
     const particleSystem = createWaterParticleSystem(sector, scene, {
-      ...particleOptions,
-      particleCount: 100,
-      emissionRate: 60,
+      ...WATER_PARTICLE_CONFIG,
+      launchElevationAngle: 0,
+      dispersionAngle: 0,
+      surfaceY: -1000,
+      random: () => 0.5,
     })
 
     for (let frame = 0; frame < frameRate; frame += 1) {
       updateWaterParticles([sector], 1 / frameRate)
     }
 
-    return particleSystem.userData.particlePositions
+    const velocities = particleSystem.userData.particleVelocities
+    return Array.from({ length: 360 }, (_, index) => velocities[index * 3])
+      .reduce((counts, velocityX) => {
+        counts[velocityX < 0 ? 0 : 1] += 1
+        return counts
+      }, [0, 0])
   })
 
-  assert.ok(finalCounts.every((positions) => positions instanceof Float32Array))
+  assert.deepEqual(nozzleCountsByFrameRate, [[180, 180], [180, 180], [180, 180]])
 })
 
 test('disposes the particle geometry and material', () => {

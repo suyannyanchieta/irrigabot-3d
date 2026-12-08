@@ -32,11 +32,12 @@ export function updateSprinklerRotation(sectors, deltaTime, angularVelocity) {
 }
 
 export const WATER_PARTICLE_CONFIG = Object.freeze({
-  particleCount: 240,
-  emissionRate: 120,
+  particleCount: 600,
+  emissionRate: 360,
   initialSpeed: 5.5,
-  dispersionAngle: 0.18,
-  particleSize: 0.055,
+  dispersionAngle: 0.22,
+  particleSize: 0.08,
+  opacity: 0.9,
   launchElevationAngle: 0.38,
   metersPerSceneUnit: 1,
   surfaceY: 0.15,
@@ -54,7 +55,7 @@ const TEMP_HEAD_QUATERNION = new THREE.Quaternion()
 function validateParticleOptions(options) {
   const numericOptions = [
     'particleCount', 'emissionRate', 'initialSpeed', 'dispersionAngle',
-    'particleSize', 'launchElevationAngle', 'metersPerSceneUnit', 'surfaceY',
+    'particleSize', 'opacity', 'launchElevationAngle', 'metersPerSceneUnit', 'surfaceY',
   ]
 
   for (const name of numericOptions) {
@@ -71,6 +72,9 @@ function validateParticleOptions(options) {
   }
   if (options.dispersionAngle < 0 || options.metersPerSceneUnit <= 0) {
     throw new RangeError('dispersionAngle deve ser não negativo e metersPerSceneUnit deve ser positivo.')
+  }
+  if (options.opacity < 0 || options.opacity > 1) {
+    throw new RangeError('opacity deve estar entre 0 e 1.')
   }
 }
 
@@ -223,7 +227,7 @@ export function createWaterParticleSystem(sector, scene, options) {
     size: resolvedOptions.particleSize,
     sizeAttenuation: true,
     transparent: true,
-    opacity: 0.85,
+    opacity: resolvedOptions.opacity,
   })
 
   const particleSystem = new THREE.Points(geometry, material)
@@ -233,6 +237,7 @@ export function createWaterParticleSystem(sector, scene, options) {
   particleSystem.userData.particleVelocities = velocities
   particleSystem.userData.particleActive = active
   particleSystem.userData.nextParticleIndex = 0
+  particleSystem.userData.nextNozzleIndex = 0
   particleSystem.userData.spawnAccumulator = 0
   particleSystem.userData.nozzles = nozzles
   particleSystem.userData.options = resolvedOptions
@@ -273,8 +278,10 @@ export function updateWaterParticles(sectors, deltaTime) {
       sector.updateWorldMatrix(true, false)
 
       for (let spawn = 0; spawn < spawnCount && nozzles.length > 0; spawn += 1) {
-        const nozzle = nozzles[spawn % nozzles.length]
+        const nozzleIndex = particleSystem.userData.nextNozzleIndex
+        const nozzle = nozzles[nozzleIndex]
         spawnParticle(particleSystem, nozzle, sector, particleSystem.userData.random)
+        particleSystem.userData.nextNozzleIndex = (nozzleIndex + 1) % nozzles.length
       }
     }
 
