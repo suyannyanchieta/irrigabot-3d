@@ -27,16 +27,16 @@ test('maps 0%, 25%, 50%, 75%, and 100% moisture to gradual soil effects', () => 
 
     const fraction = moisture / 100
     assert.ok(Math.abs(
-      sector.userData.soilMaterial.roughness - THREE.MathUtils.lerp(0.92, 0.45, fraction),
+      sector.userData.soilMaterial.roughness - THREE.MathUtils.lerp(0.92, 0.38, fraction),
     ) < 1e-12)
     assert.ok(Math.abs(
-      sector.userData.soilMaterial.color.r - baseColor.r * (1 - 0.32 * fraction),
+      sector.userData.soilMaterial.color.r - baseColor.r * (1 - 0.80 * fraction),
     ) < 1e-12)
     assert.ok(Math.abs(
-      sector.userData.soilMaterial.color.g - baseColor.g * (1 - 0.32 * fraction),
+      sector.userData.soilMaterial.color.g - baseColor.g * (1 - 0.80 * fraction),
     ) < 1e-12)
     assert.ok(Math.abs(
-      sector.userData.soilMaterial.color.b - baseColor.b * (1 - 0.32 * fraction),
+      sector.userData.soilMaterial.color.b - baseColor.b * (1 - 0.80 * fraction),
     ) < 1e-12)
   }
 })
@@ -50,7 +50,7 @@ test('clamps moisture below zero and above 100%', () => {
 
   sector.userData.moisture = 125
   updateSoilMoistureEffects([sector])
-  assert.equal(sector.userData.soilMaterial.roughness, 0.45)
+  assert.equal(sector.userData.soilMaterial.roughness, 0.38)
 })
 
 test('rejects invalid moisture without partially updating earlier sectors', () => {
@@ -93,7 +93,7 @@ test('keeps all four sectors colors, textures, state, and materials independent'
     assert.strictEqual(sector.userData.soilMaterial, materials[index])
     assert.strictEqual(sector.userData.soilMaterial.map, maps[index])
     assert.ok(sector.userData.soilMaterial.color.equals(
-      baseColors[index].multiplyScalar(1 - 0.32 * moistureValues[index] / 100),
+      baseColors[index].multiplyScalar(1 - 0.80 * moistureValues[index] / 100),
     ))
     assert.equal(sector.userData.soilMaterial.metalness, 0)
   })
