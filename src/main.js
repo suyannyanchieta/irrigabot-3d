@@ -18,6 +18,7 @@ import {
   transitionSectorState,
   updateSectorStates,
 } from './sector-fsm.js'
+import { updateSoilMoistureEffects } from './shaders.js'
 import './style.css'
 
 const sectors = [1, 2, 3, 4]
@@ -184,6 +185,8 @@ const clock = new THREE.Clock()
 for (const sector of farmSectors) {
   initializeSectorState(sector, DEFAULT_SECTOR_FSM_CONFIG)
 }
+
+updateSoilMoistureEffects(farmSectors)
 
 function updateSectorCard(sector) {
   const sectorId = sector.userData.sectorId
@@ -395,6 +398,7 @@ let renderFrameId = null
 const renderFrame = () => {
   const deltaTime = Math.min(clock.getDelta(), 0.1)
   updateSectorStates(farmSectors, deltaTime, DEFAULT_SECTOR_FSM_CONFIG)
+  updateSoilMoistureEffects(farmSectors)
   updateSprinklerRotation(farmSectors, deltaTime, SPRINKLER_ANGULAR_VELOCITY)
   updateWaterParticles(farmSectors, deltaTime)
 
