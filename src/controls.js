@@ -5,6 +5,14 @@ import {
   getSectorActionLabel,
   transitionSectorState,
 } from './sector-fsm.js'
+import {
+  calculateAverageMoisture,
+  countActiveSectors,
+  formatMoisture,
+  resolveSectorById,
+} from './interface-utils.js'
+
+export { resolveSectorById }
 
 const sectorCardCache = new Map()
 const overviewCache = {}
@@ -40,11 +48,6 @@ function setAttributeIfChanged(element, name, value) {
 function setTextIfChanged(element, value) {
   const nextValue = String(value)
   if (element?.textContent !== nextValue) element.textContent = nextValue
-}
-
-export function resolveSectorById(sectors, sectorId) {
-  if (!Array.isArray(sectors)) return null
-  return sectors.find((sector) => sector?.userData?.sectorId === Number(sectorId)) ?? null
 }
 
 export function updateSectorCardState(sector) {
@@ -104,7 +107,10 @@ export function updateSectorCardMoisture(sector) {
   if (!cache) return
 
   const moisture = Number(sector.userData.moisture)
-  const roundedMoisture = Number.isFinite(moisture) ? Math.round(moisture) : null
+  const formattedMoisture = formatMoisture(sector.userData.moisture)
+  const roundedMoisture = formattedMoisture === '—'
+    ? null
+    : Number.parseInt(formattedMoisture, 10)
   const barWidth = Number.isFinite(moisture)
     ? `${Math.round(THREE.MathUtils.clamp(moisture, 0, 100))}%`
     : '0%'
@@ -153,13 +159,8 @@ export function updateAllSectorCards(sectors) {
 export function updateOverview(sectors) {
   if (!Array.isArray(sectors)) return
 
-  const activeCount = sectors.filter((sector) => sector?.userData?.isIrrigating).length
-  const moistureValues = sectors
-    .map((sector) => Number(sector?.userData?.moisture))
-    .filter(Number.isFinite)
-  const averageMoisture = moistureValues.length
-    ? moistureValues.reduce((total, moisture) => total + moisture, 0) / moistureValues.length
-    : null
+  const activeCount = countActiveSectors(sectors)
+  const averageMoisture = calculateAverageMoisture(sectors)
 
   overviewCache.activeMetric ??= document.querySelector('[data-active-count]')
   overviewCache.averageMetric ??= document.querySelector('[data-average-moisture]')
