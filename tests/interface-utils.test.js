@@ -8,6 +8,7 @@ import {
   formatMoisture,
   mapSectorToCard,
   mapSectorsToCards,
+  normalizeMoisture,
   resolveSectorById,
 } from '../src/interface-utils.js'
 
@@ -114,3 +115,21 @@ test('mapeia os setores simulados para seus cartões', () => {
   assert.deepEqual(mapSectorsToCards(null), [])
 })
 
+test('normaliza a umidade para o intervalo de 0 a 100', () => {
+  assert.equal(normalizeMoisture(-10), 0)
+  assert.equal(normalizeMoisture(42), 42)
+  assert.equal(normalizeMoisture(125), 100)
+  assert.equal(normalizeMoisture(null), null)
+  assert.equal(normalizeMoisture(Number.NaN), null)
+  assert.equal(normalizeMoisture('não informado'), null)
+})
+
+test('aplica clamp antes da média e ignora valores vazios', () => {
+  const sectors = [
+    createSector(1, { moisture: -20 }),
+    createSector(2, { moisture: 120 }),
+    createSector(3, { moisture: '' }),
+  ]
+
+  assert.equal(calculateAverageMoisture(sectors), 50)
+})
