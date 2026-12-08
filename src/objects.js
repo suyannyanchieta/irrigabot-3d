@@ -2,33 +2,26 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const SOIL_TEXTURE_URL = new URL('./assets/agricultural-soil.svg', import.meta.url).href
+const LETTUCE_PLANT_TARGET_SIZE = 0.58
 
-function configureShadows(root) {
-  root.traverse((object) => {
-    if (!object.isMesh) return
+export const LETTUCE_LAYOUT = Object.freeze([
+  Object.freeze([-2.1, -1.95, 0.92]),
+  Object.freeze([0, -2.2, 1.04]),
+  Object.freeze([2.1, -1.95, 0.96]),
+  Object.freeze([-2.2, 0, 1.08]),
+  Object.freeze([2.2, 0, 0.94]),
+  Object.freeze([-2.1, 1.95, 1]),
+  Object.freeze([0, 2.2, 0.96]),
+  Object.freeze([2.1, 1.95, 1.06]),
+])
 
-    object.castShadow = true
-    object.receiveShadow = true
-
-    if (object.material) {
-      const materials = Array.isArray(object.material)
-        ? object.material
-        : [object.material]
-
-      for (const material of materials) {
-        material.side = THREE.DoubleSide
-      }
-    }
-  })
-}
-
-function normalizeModel(root) {
+export function normalizeModel(root) {
   const bounds = new THREE.Box3().setFromObject(root)
   const size = bounds.getSize(new THREE.Vector3())
   const largestDimension = Math.max(size.x, size.y, size.z)
 
   if (largestDimension > 0) {
-    root.scale.setScalar(0.58 / largestDimension)
+    root.scale.setScalar(LETTUCE_PLANT_TARGET_SIZE / largestDimension)
   }
 
   root.updateMatrixWorld(true)
@@ -55,6 +48,62 @@ function loadSoilTexture() {
   texture.name = 'agricultural_soil_tileable'
 
   return texture
+}
+
+function configurePlantForPerformance(root) {
+  root.traverse((object) => {
+    if (!object.isMesh) return
+
+    object.castShadow = false
+    object.receiveShadow = true
+    object.frustumCulled = true
+
+    if (object.geometry?.attributes?.position) {
+      object.geometry.computeBoundingBox()
+      object.geometry.computeBoundingSphere()
+    }
+
+    if (object.material) {
+      const materials = Array.isArray(object.material)
+        ? object.material
+        : [object.material]
+
+      for (const material of materials) {
+        material.side = THREE.DoubleSide
+      }
+    }
+  })
+}
+
+export function getPlantPerformanceStats(root) {
+  if (!(root instanceof THREE.Object3D)) {
+    throw new TypeError('A planta deve ser um THREE.Object3D.')
+  }
+
+  const geometries = new Set()
+  let meshCount = 0
+
+  root.traverse((object) => {
+    if (!object.isMesh) return
+
+    meshCount += 1
+    geometries.add(object.geometry)
+  })
+
+  let triangleCount = 0
+  for (const geometry of geometries) {
+    if (geometry.index) {
+      triangleCount += geometry.index.count / 3
+    } else if (geometry.attributes.position) {
+      triangleCount += geometry.attributes.position.count / 3
+    }
+  }
+
+  return {
+    meshCount,
+    geometryCount: geometries.size,
+    triangleCount: Math.round(triangleCount),
+  }
 }
 
 export function createFarm(scene) {
@@ -123,37 +172,28 @@ export function createFarm(scene) {
     '/models/lettuce-plant.glb',
     (gltf) => {
       const template = gltf.scene
-      configureShadows(template)
+      normalizeModel(template)
+      configurePlantForPerformance(template)
 
       sectors.forEach((sector) => {
         const plants = new THREE.Group()
         plants.name = `lettuce_plants_sector_${sector.userData.sectorId}`
 
-        const localPositions = [
-          [-2.05, -2.05],
-          [2.05, -2.05],
-          [-2.05, 2.05],
-          [2.05, 2.05],
-          [-2.05, 0],
-          [2.05, 0],
-          [0, -2.05],
-          [0, 2.05],
-        ]
-
-        localPositions.forEach(([localX, localZ], plantIndex) => {
+        LETTUCE_LAYOUT.forEach(([localX, localZ, scaleVariation], plantIndex) => {
           const lettuce = template.clone(true)
-          normalizeModel(lettuce)
           lettuce.name = `lettuce_${sector.userData.sectorId}_${plantIndex + 1}`
           lettuce.position.x += localX
           lettuce.position.z += localZ
+          lettuce.scale.multiplyScalar(scaleVariation)
           lettuce.rotation.y = (plantIndex % 4) * (Math.PI / 2)
             + (plantIndex % 2) * 0.18
+            + sector.userData.sectorId * 0.07
           plants.add(lettuce)
         })
 
         sector.add(plants)
         sector.userData.lettucePlants = plants
-        configureShadows(plants)
+        sector.userData.lettucePlantStats = getPlantPerformanceStats(template)
       })
     },
     undefined,
