@@ -381,6 +381,28 @@ h1 {
   box-shadow: 0 0 0 2px rgba(35, 123, 75, 0.12);
 }
 
+.sector-card.is-paused {
+  border-color: #e5d4a2;
+  background: #fffdf7;
+}
+
+.sector-card.is-paused .sector-state,
+.sector-card.is-paused .state-dot {
+  color: #9a7419;
+  background: #9a7419;
+}
+
+.sector-card.is-completed {
+  border-color: #bcd4c4;
+  background: #f7fbf8;
+}
+
+.sector-card.is-completed .sector-state,
+.sector-card.is-completed .state-dot {
+  color: #4d795a;
+  background: #4d795a;
+}
+
 .sector-card:focus-visible {
   outline: 2px solid #237b4b;
   outline-offset: 2px;
@@ -506,6 +528,16 @@ h1 {
   color: #929d94;
   font-size: 9px;
   line-height: 1.55;
+}
+
+.sector-stop-action {
+  color: #8a6840;
+  background: #fffaf2;
+}
+
+.sector-stop-action:disabled {
+  color: #adb4ae;
+  background: #f5f7f5;
 }
 
 @media (max-width: 1050px) {
