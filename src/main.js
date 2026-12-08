@@ -10,6 +10,14 @@ import {
   disposeWaterParticleSystems,
   WATER_PARTICLE_CONFIG,
 } from './animations.js'
+import {
+  DEFAULT_SECTOR_FSM_CONFIG,
+  SECTOR_STATES,
+  getSectorActionLabel,
+  initializeSectorState,
+  transitionSectorState,
+  updateSectorStates,
+} from './sector-fsm.js'
 import './style.css'
 
 const sectors = [1, 2, 3, 4]
@@ -118,6 +126,9 @@ document.querySelector('#app').innerHTML = `
               <button class="sector-action" type="button" data-sector-action="${sector}" disabled>
                 Controle em integração
               </button>
+              <button class="sector-action sector-stop-action" type="button" data-sector-stop="${sector}" disabled>
+                Parar irrigação
+              </button>
             </article>
           `).join('')}
         </div>
@@ -170,18 +181,25 @@ for (const sector of farmSectors) {
 const SPRINKLER_ANGULAR_VELOCITY = Math.PI / 2
 const clock = new THREE.Clock()
 
+for (const sector of farmSectors) {
+  initializeSectorState(sector, DEFAULT_SECTOR_FSM_CONFIG)
+}
+
 function updateSectorCard(sector) {
   const sectorId = sector.userData.sectorId
   const card = document.querySelector(`[data-sector-card="${sectorId}"]`)
   if (!card) return
 
-  const isIrrigating = sector.userData.isIrrigating === true
+  const state = sector.userData.irrigationState ?? SECTOR_STATES.STOPPED
+  const isIrrigating = state === SECTOR_STATES.IRRIGATING
   const moisture = Number(sector.userData.moisture)
 
   card.classList.toggle('is-irrigating', isIrrigating)
+  card.classList.toggle('is-paused', state === SECTOR_STATES.PAUSED)
+  card.classList.toggle('is-completed', state === SECTOR_STATES.COMPLETED)
   card.querySelector('.sector-state').innerHTML = `
     <span class="state-dot" aria-hidden="true"></span>
-    ${isIrrigating ? 'Irrigando' : 'Irrigação parada'}
+    ${state.charAt(0)}${state.slice(1).toLowerCase()}
   `
 
   const moistureStrong = card.querySelector('.sector-reading strong')
@@ -192,12 +210,18 @@ function updateSectorCard(sector) {
   )
 
   const moistureBar = card.querySelector('.reading-track span')
-  moistureBar.style.width = Number.isFinite(moisture) ? `${THREE.MathUtils.clamp(moisture, 0, 100)}%` : '0%'
+  moistureBar.style.width = Number.isFinite(moisture)
+    ? `${THREE.MathUtils.clamp(moisture, 0, 100)}%`
+    : '0%'
 
   const button = card.querySelector('.sector-action')
   button.disabled = false
-  button.textContent = isIrrigating ? 'Parar irrigação' : 'Iniciar irrigação'
+  button.textContent = getSectorActionLabel(state)
   button.setAttribute('aria-pressed', String(isIrrigating))
+
+  const stopButton = card.querySelector('.sector-stop-action')
+  stopButton.disabled = state === SECTOR_STATES.STOPPED
+  stopButton.setAttribute('aria-pressed', String(state === SECTOR_STATES.STOPPED))
 }
 
 function updateOverview() {
@@ -234,7 +258,25 @@ document.querySelectorAll('[data-sector-action]').forEach((button) => {
     const sector = farmSectors.find((item) => item.userData.sectorId === sectorId)
     if (!sector) return
 
-    sector.userData.isIrrigating = !sector.userData.isIrrigating
+    const state = sector.userData.irrigationState
+    if (state === SECTOR_STATES.IRRIGATING) {
+      transitionSectorState(sector, 'PAUSE', DEFAULT_SECTOR_FSM_CONFIG)
+    } else {
+      transitionSectorState(sector, 'START', DEFAULT_SECTOR_FSM_CONFIG)
+    }
+
+    updateSectorCard(sector)
+    updateOverview()
+  })
+})
+
+document.querySelectorAll('[data-sector-stop]').forEach((button) => {
+  button.addEventListener('click', () => {
+    const sectorId = Number(button.dataset.sectorStop)
+    const sector = farmSectors.find((item) => item.userData.sectorId === sectorId)
+    if (!sector) return
+
+    transitionSectorState(sector, 'STOP', DEFAULT_SECTOR_FSM_CONFIG)
     updateSectorCard(sector)
     updateOverview()
   })
@@ -352,8 +394,13 @@ let renderFrameId = null
 
 const renderFrame = () => {
   const deltaTime = Math.min(clock.getDelta(), 0.1)
+  updateSectorStates(farmSectors, deltaTime, DEFAULT_SECTOR_FSM_CONFIG)
   updateSprinklerRotation(farmSectors, deltaTime, SPRINKLER_ANGULAR_VELOCITY)
   updateWaterParticles(farmSectors, deltaTime)
+
+  for (const sector of farmSectors) updateSectorCard(sector)
+  updateOverview()
+
   if (selectedSector) selectionHelper.setFromObject(selectedSector)
   controls.update()
   renderer.render(scene, camera)
