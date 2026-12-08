@@ -6,53 +6,143 @@ import {
   transitionSectorState,
 } from './sector-fsm.js'
 
+const sectorCardCache = new Map()
+const overviewCache = {}
+
+function getSectorCardCache(sectorId) {
+  if (sectorCardCache.has(sectorId)) return sectorCardCache.get(sectorId)
+
+  const card = document.querySelector(`[data-sector-card="${sectorId}"]`)
+  if (!card) return null
+
+  const cache = {
+    card,
+    stateElement: card.querySelector('.sector-state'),
+    moistureStrong: card.querySelector('.sector-reading strong'),
+    moistureBar: card.querySelector('.reading-track span'),
+    button: card.querySelector('.sector-action'),
+    stopButton: card.querySelector('.sector-stop-action'),
+    stateSignature: null,
+    moistureSignature: null,
+    selectedSignature: null,
+  }
+  sectorCardCache.set(sectorId, cache)
+  return cache
+}
+
+function setAttributeIfChanged(element, name, value) {
+  const nextValue = String(value)
+  if (element?.getAttribute(name) !== nextValue) {
+    element.setAttribute(name, nextValue)
+  }
+}
+
+function setTextIfChanged(element, value) {
+  const nextValue = String(value)
+  if (element?.textContent !== nextValue) element.textContent = nextValue
+}
+
 export function resolveSectorById(sectors, sectorId) {
   if (!Array.isArray(sectors)) return null
   return sectors.find((sector) => sector?.userData?.sectorId === Number(sectorId)) ?? null
 }
 
-export function updateSectorCard(sector) {
+export function updateSectorCardState(sector) {
   if (!sector?.userData) return
 
   const sectorId = sector.userData.sectorId
-  const card = document.querySelector(`[data-sector-card="${sectorId}"]`)
-  if (!card) return
+  const cache = getSectorCardCache(sectorId)
+  if (!cache) return
 
   const state = sector.userData.irrigationState ?? SECTOR_STATES.STOPPED
   const isIrrigating = state === SECTOR_STATES.IRRIGATING
+  const actionLabel = getSectorActionLabel(state)
+
+  if (cache.stateSignature !== state) {
+    cache.card.classList.toggle('is-irrigating', isIrrigating)
+    cache.card.classList.toggle('is-paused', state === SECTOR_STATES.PAUSED)
+    cache.card.classList.toggle('is-completed', state === SECTOR_STATES.COMPLETED)
+
+    if (cache.stateElement) {
+      cache.stateElement.setAttribute('aria-live', 'polite')
+      cache.stateElement.innerHTML = `
+        <span class="state-dot" aria-hidden="true"></span>
+        ${state.charAt(0)}${state.slice(1).toLowerCase()}
+      `
+    }
+
+    if (cache.button) {
+      cache.button.disabled = false
+      setTextIfChanged(cache.button, actionLabel)
+      setAttributeIfChanged(cache.button, 'aria-pressed', isIrrigating)
+      setAttributeIfChanged(
+        cache.button,
+        'aria-label',
+        `${actionLabel} no Setor ${String(sectorId).padStart(2, '0')}`,
+      )
+    }
+
+    if (cache.stopButton) {
+      const isStopped = state === SECTOR_STATES.STOPPED
+      cache.stopButton.disabled = isStopped
+      setAttributeIfChanged(cache.stopButton, 'aria-pressed', isStopped)
+      setAttributeIfChanged(
+        cache.stopButton,
+        'aria-label',
+        `Parar irrigação do Setor ${String(sectorId).padStart(2, '0')}`,
+      )
+    }
+
+    cache.stateSignature = state
+  }
+}
+
+export function updateSectorCardMoisture(sector) {
+  if (!sector?.userData) return
+
+  const cache = getSectorCardCache(sector.userData.sectorId)
+  if (!cache) return
+
   const moisture = Number(sector.userData.moisture)
-
-  card.classList.toggle('is-irrigating', isIrrigating)
-  card.classList.toggle('is-paused', state === SECTOR_STATES.PAUSED)
-  card.classList.toggle('is-completed', state === SECTOR_STATES.COMPLETED)
-  card.querySelector('.sector-state').setAttribute('aria-live', 'polite')
-  card.querySelector('.sector-state').innerHTML = `
-    <span class="state-dot" aria-hidden="true"></span>
-    ${state.charAt(0)}${state.slice(1).toLowerCase()}
-  `
-
-  const moistureStrong = card.querySelector('.sector-reading strong')
-  moistureStrong.innerHTML = `${Number.isFinite(moisture) ? Math.round(moisture) : '—'}<small>%</small>`
-  moistureStrong.setAttribute(
-    'aria-label',
-    Number.isFinite(moisture) ? `Umidade ${Math.round(moisture)} por cento` : 'Umidade indisponível',
-  )
-
-  const moistureBar = card.querySelector('.reading-track span')
-  moistureBar.style.width = Number.isFinite(moisture)
-    ? `${THREE.MathUtils.clamp(moisture, 0, 100)}%`
+  const roundedMoisture = Number.isFinite(moisture) ? Math.round(moisture) : null
+  const barWidth = Number.isFinite(moisture)
+    ? `${Math.round(THREE.MathUtils.clamp(moisture, 0, 100))}%`
     : '0%'
+  const signature = `${roundedMoisture}:${barWidth}`
 
-  const button = card.querySelector('.sector-action')
-  button.disabled = false
-  button.textContent = getSectorActionLabel(state)
-  button.setAttribute('aria-pressed', String(isIrrigating))
-  button.setAttribute('aria-label', `${getSectorActionLabel(state)} no Setor ${String(sectorId).padStart(2, '0')}`)
+  if (cache.moistureSignature === signature) return
 
-  const stopButton = card.querySelector('.sector-stop-action')
-  stopButton.disabled = state === SECTOR_STATES.STOPPED
-  stopButton.setAttribute('aria-pressed', String(state === SECTOR_STATES.STOPPED))
-  stopButton.setAttribute('aria-label', `Parar irrigação do Setor ${String(sectorId).padStart(2, '0')}`)
+  if (cache.moistureStrong) {
+    cache.moistureStrong.innerHTML = roundedMoisture === null
+      ? '—<small>%</small>'
+      : `${roundedMoisture}<small>%</small>`
+    setAttributeIfChanged(
+      cache.moistureStrong,
+      'aria-label',
+      roundedMoisture === null
+        ? 'Umidade indisponível'
+        : `Umidade ${roundedMoisture} por cento`,
+    )
+  }
+
+  if (cache.moistureBar?.style.width !== barWidth) {
+    cache.moistureBar.style.width = barWidth
+  }
+
+  cache.moistureSignature = signature
+}
+
+export function updateSectorCard(sector) {
+  updateSectorCardState(sector)
+  updateSectorCardMoisture(sector)
+}
+
+export function updateSectorFrame(sectors) {
+  if (!Array.isArray(sectors)) return
+  for (const sector of sectors) {
+    updateSectorCardState(sector)
+    updateSectorCardMoisture(sector)
+  }
 }
 
 export function updateAllSectorCards(sectors) {
@@ -71,25 +161,33 @@ export function updateOverview(sectors) {
     ? moistureValues.reduce((total, moisture) => total + moisture, 0) / moistureValues.length
     : null
 
-  const activeMetric = document.querySelector('[data-active-count]')
-  const averageMetric = document.querySelector('[data-average-moisture]')
+  overviewCache.activeMetric ??= document.querySelector('[data-active-count]')
+  overviewCache.averageMetric ??= document.querySelector('[data-average-moisture]')
+  overviewCache.overviewNote ??= document.querySelector('.overview-note')
 
-  if (activeMetric) {
-    activeMetric.textContent = String(activeCount).padStart(2, '0')
-    activeMetric.classList.remove('metric-pending')
+  const activeText = String(activeCount).padStart(2, '0')
+  if (overviewCache.activeMetric && overviewCache.activeMetric.textContent !== activeText) {
+    overviewCache.activeMetric.textContent = activeText
+  }
+  if (overviewCache.activeMetric?.classList.contains('metric-pending')) {
+    overviewCache.activeMetric.classList.remove('metric-pending')
   }
 
-  if (averageMetric) {
-    averageMetric.textContent = averageMoisture === null ? '—' : `${Math.round(averageMoisture)}%`
-    averageMetric.classList.toggle('metric-pending', averageMoisture === null)
+  const averageText = averageMoisture === null ? '—' : `${Math.round(averageMoisture)}%`
+  if (overviewCache.averageMetric && overviewCache.averageMetric.textContent !== averageText) {
+    overviewCache.averageMetric.textContent = averageText
+  }
+  if (overviewCache.averageMetric) {
+    const isPending = averageMoisture === null
+    if (overviewCache.averageMetric.classList.contains('metric-pending') !== isPending) {
+      overviewCache.averageMetric.classList.toggle('metric-pending', isPending)
+    }
   }
 
-  const overviewNote = document.querySelector('.overview-note')
-  if (overviewNote) {
-    overviewNote.textContent = activeCount === 0
-      ? 'Nenhum setor em irrigação'
-      : `${activeCount} ${activeCount === 1 ? 'setor ativo' : 'setores ativos'}`
-  }
+  const overviewText = activeCount === 0
+    ? 'Nenhum setor em irrigação'
+    : `${activeCount} ${activeCount === 1 ? 'setor ativo' : 'setores ativos'}`
+  setTextIfChanged(overviewCache.overviewNote, overviewText)
 }
 
 export function registerSectorControlEvents(sectors, config = DEFAULT_SECTOR_FSM_CONFIG) {
@@ -123,12 +221,15 @@ export function registerSectorControlEvents(sectors, config = DEFAULT_SECTOR_FSM
 }
 
 export function updateSectorSelection(sector, selectionHelper) {
-  document.querySelectorAll('[data-sector-card]').forEach((card) => {
-    const sectorId = Number(card.dataset.sectorCard)
+  for (const [sectorId, cache] of sectorCardCache) {
     const isSelected = sector?.userData?.sectorId === sectorId
-    card.classList.toggle('is-selected', isSelected)
-    card.setAttribute('aria-current', isSelected ? 'true' : 'false')
-  })
+    const signature = isSelected ? 'selected' : 'unselected'
+    if (cache.selectedSignature === signature) continue
+
+    cache.card.classList.toggle('is-selected', isSelected)
+    cache.card.setAttribute('aria-current', isSelected ? 'true' : 'false')
+    cache.selectedSignature = signature
+  }
 
   if (!selectionHelper) return
   if (!(sector instanceof THREE.Group)) {
