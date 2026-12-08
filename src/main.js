@@ -23,6 +23,7 @@ import {
   registerSectorControlEvents,
   updateAllSectorCards,
   updateOverview,
+  updateSectorFrame,
   updateSectorSelection,
 } from './controls.js'
 
@@ -288,7 +289,7 @@ const renderFrame = () => {
   updateSprinklerRotation(farmSectors, deltaTime, SPRINKLER_ANGULAR_VELOCITY)
   updateWaterParticles(farmSectors, deltaTime)
 
-  updateAllSectorCards(farmSectors)
+  updateSectorFrame(farmSectors)
   updateOverview(farmSectors)
 
   if (selectedSector) selectionHelper.setFromObject(selectedSector)
