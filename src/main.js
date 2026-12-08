@@ -24,9 +24,10 @@ import './style.css'
 const sectors = [1, 2, 3, 4]
 
 document.querySelector('#app').innerHTML = `
+  <a class="skip-link" href="#sectors-title">Ir para os setores</a>
   <div class="dashboard">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="IrrigaBot 3D, início">
+      <a class="brand" href="/" aria-label="IrrigaBot 3D, página inicial">
         <span class="brand-mark" aria-hidden="true">I</span>
         <span class="brand-name">IrrigaBot<span>3D</span></span>
       </a>
@@ -82,14 +83,14 @@ document.querySelector('#app').innerHTML = `
             <span class="metric-icon metric-icon-blue" aria-hidden="true">◉</span>
             <div>
               <p class="metric-label">Irrigação ativa</p>
-              <p class="metric-value metric-pending" data-active-count>—</p>
+              <p class="metric-value metric-pending" data-active-count aria-live="polite">—</p>
             </div>
           </article>
           <article class="metric-card">
             <span class="metric-icon metric-icon-amber" aria-hidden="true">⌁</span>
             <div>
               <p class="metric-label">Umidade média</p>
-              <p class="metric-value metric-pending" data-average-moisture>—</p>
+              <p class="metric-value metric-pending" data-average-moisture aria-live="polite">—</p>
             </div>
           </article>
         </section>
@@ -99,7 +100,7 @@ document.querySelector('#app').innerHTML = `
         <div class="panel-heading">
           <div>
             <p class="eyebrow">PROPRIEDADE</p>
-            <h2 id="sectors-title">Setores de plantio</h2>
+            <h2 id="sectors-title" tabindex="-1">Setores de plantio</h2>
           </div>
           <span class="sector-count">04</span>
         </div>
@@ -107,7 +108,7 @@ document.querySelector('#app').innerHTML = `
 
         <div class="sector-list">
           ${sectors.map((sector) => `
-            <article class="sector-card" data-sector-card="${sector}" aria-labelledby="sector-${sector}-title" tabindex="0">
+            <article class="sector-card" data-sector-card="${sector}" role="group" aria-labelledby="sector-${sector}-title" aria-current="false" tabindex="0">
 
               <div class="sector-card-top">
                 <div class="sector-title-wrap">
@@ -160,7 +161,10 @@ renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 renderer.domElement.className = 'scene-canvas'
+renderer.domElement.tabIndex = 0
 renderer.domElement.setAttribute('aria-label', 'Visualização 3D da propriedade agrícola')
+renderer.domElement.setAttribute('aria-description', 'Use os controles do mouse ou arraste para girar e aproximar a visualização.')
+
 sceneContainer.prepend(renderer.domElement)
 
 const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0x6a573f, 2)
@@ -200,6 +204,7 @@ function updateSectorCard(sector) {
   card.classList.toggle('is-irrigating', isIrrigating)
   card.classList.toggle('is-paused', state === SECTOR_STATES.PAUSED)
   card.classList.toggle('is-completed', state === SECTOR_STATES.COMPLETED)
+  card.querySelector('.sector-state').setAttribute('aria-live', 'polite')
   card.querySelector('.sector-state').innerHTML = `
     <span class="state-dot" aria-hidden="true"></span>
     ${state.charAt(0)}${state.slice(1).toLowerCase()}
@@ -221,10 +226,12 @@ function updateSectorCard(sector) {
   button.disabled = false
   button.textContent = getSectorActionLabel(state)
   button.setAttribute('aria-pressed', String(isIrrigating))
+  button.setAttribute('aria-label', `${getSectorActionLabel(state)} no Setor ${String(sectorId).padStart(2, '0')}`)
 
   const stopButton = card.querySelector('.sector-stop-action')
   stopButton.disabled = state === SECTOR_STATES.STOPPED
   stopButton.setAttribute('aria-pressed', String(state === SECTOR_STATES.STOPPED))
+  stopButton.setAttribute('aria-label', `Parar irrigação do Setor ${String(sectorId).padStart(2, '0')}`)
 }
 
 function updateOverview() {
@@ -324,6 +331,7 @@ function selectSector(sector) {
     const sectorId = Number(card.dataset.sectorCard)
     const isSelected = sector?.userData?.sectorId === sectorId
     card.classList.toggle('is-selected', isSelected)
+    card.setAttribute('aria-current', isSelected ? 'true' : 'false')
   })
 
   if (!(sector instanceof THREE.Group)) {
@@ -386,6 +394,7 @@ document.querySelectorAll('[data-sector-card]').forEach((card) => {
   })
 
   card.addEventListener('keydown', (event) => {
+    if (event.target !== card) return
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
     const sector = farmSectors.find((item) => item.userData.sectorId === sectorId)

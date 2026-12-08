@@ -32,6 +32,24 @@ a {
   font: inherit;
 }
 
+.skip-link {
+  position: fixed;
+  z-index: 1000;
+  top: 8px;
+  left: 8px;
+  transform: translateY(-150%);
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: #17251d;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
 .dashboard {
   min-height: 100vh;
 }
@@ -541,6 +559,27 @@ h1 {
   background: #f5f7f5;
 }
 
+/* Legibilidade de textos secundários em fundo claro. */
+.eyebrow,
+.overview-note,
+.metric-label,
+.panel-description,
+.panel-footnote,
+.sector-reading,
+.sector-state,
+.scene-placeholder p,
+.scene-label {
+  color: #5f6f64;
+}
+
+.metric-pending {
+  color: #66756b;
+}
+
+.sector-action:disabled {
+  color: #69756d;
+}
+
 @media (max-width: 1050px) {
   .workspace {
     grid-template-columns: minmax(0, 1fr) 320px;
@@ -703,4 +742,13 @@ h1 {
     border-color: #d7e3d8;
     box-shadow: 0 5px 15px rgba(34, 57, 40, 0.045);
   }
+}
+
+.brand:focus-visible,
+.sector-card:focus-visible,
+.sector-action:focus-visible,
+.scene-canvas:focus-visible,
+#sectors-title:focus-visible {
+  outline: 3px solid #0b5c32;
+  outline-offset: 3px;
 }
