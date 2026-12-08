@@ -15,13 +15,19 @@ export const LETTUCE_LAYOUT = Object.freeze([
   Object.freeze([2.1, 1.95, 1.06]),
 ])
 
-export function normalizeModel(root) {
+export function normalizeModel(root, options = {}) {
+  if (!(root instanceof THREE.Object3D)) {
+    throw new TypeError('O modelo deve ser um THREE.Object3D.')
+  }
+
+  const targetSize = options.targetSize ?? LETTUCE_PLANT_TARGET_SIZE
+  const groundHeight = options.groundHeight ?? 0.15
   const bounds = new THREE.Box3().setFromObject(root)
   const size = bounds.getSize(new THREE.Vector3())
   const largestDimension = Math.max(size.x, size.y, size.z)
 
   if (largestDimension > 0) {
-    root.scale.setScalar(LETTUCE_PLANT_TARGET_SIZE / largestDimension)
+    root.scale.setScalar(targetSize / largestDimension)
   }
 
   root.updateMatrixWorld(true)
@@ -29,7 +35,7 @@ export function normalizeModel(root) {
   root.position.x -= normalizedBounds.getCenter(new THREE.Vector3()).x
   root.position.z -= normalizedBounds.getCenter(new THREE.Vector3()).z
   root.position.y -= normalizedBounds.min.y
-  root.position.y += 0.15
+  root.position.y += groundHeight
 }
 
 function loadSoilTexture() {
@@ -107,9 +113,20 @@ export function getPlantPerformanceStats(root) {
 }
 
 export function createFarm(scene) {
+  if (!(scene instanceof THREE.Scene)) {
+    throw new TypeError('A fazenda deve ser criada em uma THREE.Scene.')
+  }
+
+  const farm = new THREE.Group()
+  farm.name = 'farm_model'
+
+  const terrainGroup = new THREE.Group()
+  terrainGroup.name = 'terrain'
+
   const groundMaterial = new THREE.MeshStandardMaterial({
     color: 0x7a5a3c,
     roughness: 0.92,
+    metalness: 0,
   })
 
   const terrainGeometry = new THREE.BoxGeometry(26, 0.4, 20)
@@ -118,7 +135,13 @@ export function createFarm(scene) {
   terrain.name = 'agricultural_terrain'
   terrain.position.y = -0.2
   terrain.receiveShadow = true
-  scene.add(terrain)
+  terrainGroup.add(terrain)
+  farm.add(terrainGroup)
+
+  const sectorsGroup = new THREE.Group()
+  sectorsGroup.name = 'planting_sectors'
+  farm.add(sectorsGroup)
+  scene.add(farm)
 
   const soilTexture = loadSoilTexture()
   const positions = [
@@ -135,11 +158,19 @@ export function createFarm(scene) {
     sector.name = `sector_${index + 1}`
     sector.position.set(x, 0, z)
 
-    const soilMaterial = new THREE.MeshStandardMaterial({
+    const soilGroup = new THREE.Group()
+    soilGroup.name = `soil_sector_${index + 1}`
+
+    const vegetationGroup = new THREE.Group()
+    vegetationGroup.name = `vegetation_sector_${index + 1}`
+
+    const soilMaterial = new THREE.MeshPhysicalMaterial({
       color: sectorTints[index],
       map: soilTexture,
       roughness: 0.96,
       metalness: 0,
+      clearcoat: 0,
+      clearcoatRoughness: 1,
     })
 
     const soil = new THREE.Mesh(
@@ -150,7 +181,11 @@ export function createFarm(scene) {
     soil.name = `soil_${index + 1}`
     soil.position.y = 0.075
     soil.receiveShadow = true
-    sector.add(soil)
+    soil.castShadow = false
+    soilGroup.add(soil)
+
+    sector.add(soilGroup)
+    sector.add(vegetationGroup)
 
     sector.userData = {
       sectorId: index + 1,
@@ -161,9 +196,11 @@ export function createFarm(scene) {
       soilMaterial,
       soilBaseColor: soilMaterial.color.clone(),
       lettucePlants: [],
+      soilGroup,
+      vegetationGroup,
     }
 
-    scene.add(sector)
+    sectorsGroup.add(sector)
     sectors.push(sector)
   })
 
@@ -172,7 +209,9 @@ export function createFarm(scene) {
     '/models/lettuce-plant.glb',
     (gltf) => {
       const template = gltf.scene
+      template.name = 'lettuce_plant_template'
       normalizeModel(template)
+      configurePBRMaterials(template)
       configurePlantForPerformance(template)
 
       sectors.forEach((sector) => {
@@ -191,7 +230,7 @@ export function createFarm(scene) {
           plants.add(lettuce)
         })
 
-        sector.add(plants)
+        sector.userData.vegetationGroup.add(plants)
         sector.userData.lettucePlants = plants
         sector.userData.lettucePlantStats = getPlantPerformanceStats(template)
       })
@@ -202,5 +241,38 @@ export function createFarm(scene) {
     },
   )
 
-  return { terrain, sectors }
+  return { farm, terrainGroup, sectorsGroup, terrain, sectors }
+}
+
+export function configurePBRMaterials(root) {
+  if (!(root instanceof THREE.Object3D)) {
+    throw new TypeError('Os materiais PBR devem pertencer a um THREE.Object3D.')
+  }
+
+  root.traverse((object) => {
+    if (!object.isMesh) return
+
+    const materials = Array.isArray(object.material)
+      ? object.material
+      : [object.material]
+
+    for (const material of materials) {
+      if (!material) continue
+
+      if (material.isMeshStandardMaterial || material.isMeshPhysicalMaterial) {
+        material.roughness = Number.isFinite(material.roughness) ? material.roughness : 0.8
+        material.metalness = Number.isFinite(material.metalness) ? material.metalness : 0
+        material.envMapIntensity = Number.isFinite(material.envMapIntensity)
+          ? material.envMapIntensity
+          : 1
+      }
+
+      if (material.map) {
+        material.map.colorSpace = THREE.SRGBColorSpace
+        material.map.anisotropy = 4
+      }
+
+      material.needsUpdate = true
+    }
+  })
 }
