@@ -152,9 +152,11 @@ if (!sceneContainer) {
 const scene = new THREE.Scene()
 scene.background = new THREE.Color(0xeaf1e9)
 
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100)
-camera.position.set(22, 20, 26)
-camera.lookAt(0, 0, 0)
+const CAMERA_TARGET = new THREE.Vector3(3, 0, 0)
+
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 150)
+camera.position.set(22, 18, 24)
+camera.lookAt(CAMERA_TARGET)
 
 const renderer = new THREE.WebGLRenderer({ antialias: true })
 renderer.shadowMap.enabled = true
@@ -302,6 +304,7 @@ const resizeScene = () => {
 
   camera.aspect = width / height
   camera.updateProjectionMatrix()
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.setSize(width, height, false)
 }
 
@@ -309,11 +312,18 @@ new ResizeObserver(resizeScene).observe(sceneContainer)
 resizeScene()
 
 const controls = new OrbitControls(camera, renderer.domElement)
-controls.target.set(0, 0, 0)
+controls.target.copy(CAMERA_TARGET)
 controls.enableDamping = true
-controls.minDistance = 12
-controls.maxDistance = 45
-controls.maxPolarAngle = Math.PI / 2.1
+controls.dampingFactor = 0.08
+controls.enablePan = false
+controls.screenSpacePanning = false
+controls.minDistance = 16
+controls.maxDistance = 52
+controls.minPolarAngle = THREE.MathUtils.degToRad(25)
+controls.maxPolarAngle = THREE.MathUtils.degToRad(82)
+controls.rotateSpeed = 0.7
+controls.zoomSpeed = 0.8
+controls.update()
 
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
