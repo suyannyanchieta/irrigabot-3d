@@ -29,7 +29,9 @@ import {
 
 const sectors = [1, 2, 3, 4]
 
-document.querySelector('#app').innerHTML = `
+const app = document.querySelector('#app')
+
+if (app) app.innerHTML = `
   <a class="skip-link" href="#sectors-title">Ir para os setores</a>
   <div class="dashboard">
     <header class="topbar">
@@ -149,11 +151,8 @@ document.querySelector('#app').innerHTML = `
   </div>
 `
 
-const sceneContainer = document.getElementById('scene-container')
-
-if (!sceneContainer) {
-  throw new Error('O contêiner da cena 3D não foi encontrado.')
-}
+const sceneContainer = document.getElementById('scene-container') ?? document.createElement('div')
+sceneContainer.classList.add('scene-container')
 
 const scene = new THREE.Scene()
 scene.background = new THREE.Color(0xeaf1e9)

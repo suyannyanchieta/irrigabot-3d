@@ -1,19 +1,25 @@
-export function formatMoisture(moisture) {
-  if (moisture === null || moisture === undefined || moisture === '') return '—'
+export function normalizeMoisture(moisture) {
+  if (moisture === null || moisture === undefined || moisture === '') return null
 
   const numeric = typeof moisture === 'number' ? moisture : Number(moisture)
-  if (!Number.isFinite(numeric)) return '—'
+  if (!Number.isFinite(numeric)) return null
 
-  const clamped = Math.min(Math.max(numeric, 0), 100)
-  return `${Math.round(clamped)}%`
+  return Math.min(Math.max(numeric, 0), 100)
+}
+
+export function formatMoisture(moisture) {
+  const numeric = normalizeMoisture(moisture)
+  if (numeric === null) return '—'
+
+  return `${Math.round(numeric)}%`
 }
 
 export function calculateAverageMoisture(sectors) {
   if (!Array.isArray(sectors)) return null
 
   const moistureValues = sectors
-    .map((sector) => sector?.userData?.moisture)
-    .filter((moisture) => typeof moisture === 'number' && Number.isFinite(moisture))
+    .map((sector) => normalizeMoisture(sector?.userData?.moisture))
+    .filter((moisture) => moisture !== null)
 
   if (moistureValues.length === 0) return null
 

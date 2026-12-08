@@ -8,7 +8,7 @@ import {
 import {
   calculateAverageMoisture,
   countActiveSectors,
-  formatMoisture,
+  normalizeMoisture,
   resolveSectorById,
 } from './interface-utils.js'
 
@@ -20,16 +20,18 @@ const overviewCache = {}
 function getSectorCardCache(sectorId) {
   if (sectorCardCache.has(sectorId)) return sectorCardCache.get(sectorId)
 
-  const card = document.querySelector(`[data-sector-card="${sectorId}"]`)
+  if (typeof document === 'undefined') return null
+  if (!Number.isFinite(Number(sectorId))) return null
+  const card = document?.querySelector?.(`[data-sector-card="${sectorId}"]`) ?? null
   if (!card) return null
 
   const cache = {
     card,
-    stateElement: card.querySelector('.sector-state'),
-    moistureStrong: card.querySelector('.sector-reading strong'),
-    moistureBar: card.querySelector('.reading-track span'),
-    button: card.querySelector('.sector-action'),
-    stopButton: card.querySelector('.sector-stop-action'),
+    stateElement: card.querySelector?.('.sector-state') ?? null,
+    moistureStrong: card.querySelector?.('.sector-reading strong') ?? null,
+    moistureBar: card.querySelector?.('.reading-track span') ?? null,
+    button: card.querySelector?.('.sector-action') ?? null,
+    stopButton: card.querySelector?.('.sector-stop-action') ?? null,
     stateSignature: null,
     moistureSignature: null,
     selectedSignature: null,
@@ -39,15 +41,17 @@ function getSectorCardCache(sectorId) {
 }
 
 function setAttributeIfChanged(element, name, value) {
+  if (!element?.setAttribute) return
   const nextValue = String(value)
-  if (element?.getAttribute(name) !== nextValue) {
+  if (element.getAttribute(name) !== nextValue) {
     element.setAttribute(name, nextValue)
   }
 }
 
 function setTextIfChanged(element, value) {
+  if (!element) return
   const nextValue = String(value)
-  if (element?.textContent !== nextValue) element.textContent = nextValue
+  if (element.textContent !== nextValue) element.textContent = nextValue
 }
 
 export function updateSectorCardState(sector) {
@@ -57,7 +61,9 @@ export function updateSectorCardState(sector) {
   const cache = getSectorCardCache(sectorId)
   if (!cache) return
 
-  const state = sector.userData.irrigationState ?? SECTOR_STATES.STOPPED
+  const state = typeof sector.userData.irrigationState === 'string'
+    ? sector.userData.irrigationState
+    : SECTOR_STATES.STOPPED
   const isIrrigating = state === SECTOR_STATES.IRRIGATING
   const actionLabel = getSectorActionLabel(state)
 
@@ -106,14 +112,13 @@ export function updateSectorCardMoisture(sector) {
   const cache = getSectorCardCache(sector.userData.sectorId)
   if (!cache) return
 
-  const moisture = Number(sector.userData.moisture)
-  const formattedMoisture = formatMoisture(sector.userData.moisture)
-  const roundedMoisture = formattedMoisture === '—'
+  const normalizedMoisture = normalizeMoisture(sector.userData.moisture)
+  const roundedMoisture = normalizedMoisture === null
     ? null
-    : Number.parseInt(formattedMoisture, 10)
-  const barWidth = Number.isFinite(moisture)
-    ? `${Math.round(THREE.MathUtils.clamp(moisture, 0, 100))}%`
-    : '0%'
+    : Math.round(normalizedMoisture)
+  const barWidth = normalizedMoisture === null
+    ? '0%'
+    : `${Math.round(normalizedMoisture)}%`
   const signature = `${roundedMoisture}:${barWidth}`
 
   if (cache.moistureSignature === signature) return
@@ -162,9 +167,10 @@ export function updateOverview(sectors) {
   const activeCount = countActiveSectors(sectors)
   const averageMoisture = calculateAverageMoisture(sectors)
 
-  overviewCache.activeMetric ??= document.querySelector('[data-active-count]')
-  overviewCache.averageMetric ??= document.querySelector('[data-average-moisture]')
-  overviewCache.overviewNote ??= document.querySelector('.overview-note')
+  if (typeof document === 'undefined') return
+  overviewCache.activeMetric ??= document.querySelector?.('[data-active-count]') ?? null
+  overviewCache.averageMetric ??= document.querySelector?.('[data-average-moisture]') ?? null
+  overviewCache.overviewNote ??= document.querySelector?.('.overview-note') ?? null
 
   const activeText = String(activeCount).padStart(2, '0')
   if (overviewCache.activeMetric && overviewCache.activeMetric.textContent !== activeText) {
@@ -180,6 +186,11 @@ export function updateOverview(sectors) {
   }
   if (overviewCache.averageMetric) {
     const isPending = averageMoisture === null
+    setAttributeIfChanged(
+      overviewCache.averageMetric,
+      'aria-label',
+      isPending ? 'Umidade média indisponível' : `Umidade média ${Math.round(averageMoisture)} por cento`,
+    )
     if (overviewCache.averageMetric.classList.contains('metric-pending') !== isPending) {
       overviewCache.averageMetric.classList.toggle('metric-pending', isPending)
     }
@@ -192,6 +203,8 @@ export function updateOverview(sectors) {
 }
 
 export function registerSectorControlEvents(sectors, config = DEFAULT_SECTOR_FSM_CONFIG) {
+  if (typeof document === 'undefined' || !Array.isArray(sectors)) return
+
   document.querySelectorAll('[data-sector-action]').forEach((button) => {
     button.addEventListener('click', () => {
       const sector = resolveSectorById(sectors, button.dataset.sectorAction)
@@ -222,7 +235,10 @@ export function registerSectorControlEvents(sectors, config = DEFAULT_SECTOR_FSM
 }
 
 export function updateSectorSelection(sector, selectionHelper) {
+  if (!sector && selectionHelper) selectionHelper.visible = false
+
   for (const [sectorId, cache] of sectorCardCache) {
+    if (!cache?.card?.classList) continue
     const isSelected = sector?.userData?.sectorId === sectorId
     const signature = isSelected ? 'selected' : 'unselected'
     if (cache.selectedSignature === signature) continue
@@ -243,29 +259,37 @@ export function updateSectorSelection(sector, selectionHelper) {
 }
 
 export function findSectorAtPointer(event, { renderer, camera, raycaster, pointer, sectors }) {
-  if (!renderer?.domElement || !camera || !raycaster || !pointer || !Array.isArray(sectors)) return null
+  if (!event || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return null
+  if (!renderer?.domElement || typeof renderer.domElement.getBoundingClientRect !== 'function') return null
+  if (!camera || !raycaster || !pointer || !Array.isArray(sectors)) return null
 
   const bounds = renderer.domElement.getBoundingClientRect()
-  if (bounds.width === 0 || bounds.height === 0) return null
+  if (!bounds || bounds.width === 0 || bounds.height === 0) return null
 
   pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1
   pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1
 
-  raycaster.setFromCamera(pointer, camera)
-  const intersections = raycaster.intersectObjects(sectors, true)
+  try {
+    raycaster.setFromCamera(pointer, camera)
+    const intersections = raycaster.intersectObjects(sectors, true)
 
-  for (const intersection of intersections) {
-    let object = intersection.object
-    while (object) {
-      if (sectors.includes(object)) return object
-      object = object.parent
+    for (const intersection of intersections ?? []) {
+      let object = intersection?.object
+      while (object) {
+        if (sectors.includes(object)) return object
+        object = object.parent
+      }
     }
+  } catch {
+    return null
   }
 
   return null
 }
 
 export function registerSectorCardSelectionEvents(sectors, onSelect) {
+  if (typeof document === 'undefined' || typeof onSelect !== 'function') return
+
   document.querySelectorAll('[data-sector-card]').forEach((card) => {
     const sectorId = Number(card.dataset.sectorCard)
 
