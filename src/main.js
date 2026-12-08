@@ -3,7 +3,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createFarm } from './objects.js'
 import { createEquipment } from './equipment.js'
 import { createIrrigationNetwork } from './irrigation.js'
-import { updateSprinklerRotation } from './animations.js'
+import {
+  updateSprinklerRotation,
+  createWaterParticleSystem,
+  updateWaterParticles,
+  disposeWaterParticleSystems,
+  WATER_PARTICLE_CONFIG,
+} from './animations.js'
 import './style.css'
 
 const sectors = [1, 2, 3, 4]
@@ -156,6 +162,10 @@ scene.add(directionalLight)
 const { sectors: farmSectors } = createFarm(scene)
 const { pump, tank } = createEquipment(scene)
 createIrrigationNetwork(scene, farmSectors, pump, tank)
+
+for (const sector of farmSectors) {
+  createWaterParticleSystem(sector, scene, WATER_PARTICLE_CONFIG)
+}
 
 const SPRINKLER_ANGULAR_VELOCITY = Math.PI / 2
 const clock = new THREE.Clock()
@@ -338,13 +348,22 @@ document.querySelectorAll('[data-sector-card]').forEach((card) => {
   })
 })
 
+let renderFrameId = null
+
 const renderFrame = () => {
   const deltaTime = Math.min(clock.getDelta(), 0.1)
   updateSprinklerRotation(farmSectors, deltaTime, SPRINKLER_ANGULAR_VELOCITY)
+  updateWaterParticles(farmSectors, deltaTime)
   if (selectedSector) selectionHelper.setFromObject(selectedSector)
   controls.update()
   renderer.render(scene, camera)
-  requestAnimationFrame(renderFrame)
+  renderFrameId = requestAnimationFrame(renderFrame)
 }
 
-renderFrame()
+renderFrameId = requestAnimationFrame(renderFrame)
+
+window.addEventListener('pagehide', () => {
+  if (renderFrameId !== null) cancelAnimationFrame(renderFrameId)
+  disposeWaterParticleSystems(farmSectors)
+  renderer.dispose()
+}, { once: true })
