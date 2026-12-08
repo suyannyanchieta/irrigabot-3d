@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 
 const DRY_ROUGHNESS = 0.92
-const WET_ROUGHNESS = 0.45
-const MAXIMUM_DARKENING = 0.32
+const WET_ROUGHNESS = 0.38
+const MAXIMUM_DARKENING = 0.55
 
 function validateSector(sector) {
   if (!(sector instanceof THREE.Group)) {
