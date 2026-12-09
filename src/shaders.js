@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 
 const DRY_ROUGHNESS = 0.92
-const WET_ROUGHNESS = 0.38
+const ROUGHNESS_RANGE = 0.47
 const MAXIMUM_DARKENING = 0.80
+const SOIL_SHADER_CACHE_KEY = 'soil-moisture-glsl-v1'
+const soilShaderStates = new WeakMap()
 
 function validateSector(sector) {
   if (!(sector instanceof THREE.Group)) {
@@ -28,19 +30,70 @@ function validateSector(sector) {
   }
 }
 
-function applySoilMoisture(sector) {
-  const { moisture, soilMaterial, soilBaseColor } = sector.userData
-  const normalizedMoisture = THREE.MathUtils.clamp(moisture, 0, 100) / 100
+function replaceShaderChunk(shaderSource, chunkName, replacement) {
+  const chunk = `#include <${chunkName}>`
 
-  soilMaterial.color
-    .copy(soilBaseColor)
-    .multiplyScalar(1 - MAXIMUM_DARKENING * normalizedMoisture)
-  soilMaterial.roughness = THREE.MathUtils.lerp(
-    DRY_ROUGHNESS,
-    WET_ROUGHNESS,
-    normalizedMoisture,
-  )
+  if (!shaderSource.includes(chunk)) {
+    throw new Error(`O shader do solo não contém o chunk ${chunk}.`)
+  }
+
+  return shaderSource.replace(chunk, replacement)
+}
+
+function initializeSoilMaterial(sector) {
+  const { soilMaterial, soilBaseColor } = sector.userData
+  const existingState = soilShaderStates.get(soilMaterial)
+
+  if (existingState) {
+    if (existingState.sector !== sector) {
+      throw new TypeError('Cada setor deve usar um material de solo independente.')
+    }
+
+    return existingState
+  }
+
+  const state = {
+    sector,
+    uniforms: {
+      uMoisture: { value: 0 },
+    },
+  }
+  const previousOnBeforeCompile = soilMaterial.onBeforeCompile
+  const previousProgramCacheKey = soilMaterial.customProgramCacheKey
+
+  soilShaderStates.set(soilMaterial, state)
+  soilMaterial.color.copy(soilBaseColor)
+  soilMaterial.roughness = DRY_ROUGHNESS
   soilMaterial.metalness = 0
+  soilMaterial.onBeforeCompile = function onBeforeCompile(shader, renderer) {
+    previousOnBeforeCompile.call(this, shader, renderer)
+    shader.uniforms.uMoisture = state.uniforms.uMoisture
+
+    shader.fragmentShader = replaceShaderChunk(
+      shader.fragmentShader,
+      'common',
+      `#include <common>
+uniform float uMoisture;`,
+    )
+    shader.fragmentShader = replaceShaderChunk(
+      shader.fragmentShader,
+      'map_fragment',
+      `#include <map_fragment>
+diffuseColor.rgb *= mix(vec3(1.0), vec3(${(1 - MAXIMUM_DARKENING).toFixed(2)}), uMoisture);`,
+    )
+    shader.fragmentShader = replaceShaderChunk(
+      shader.fragmentShader,
+      'roughnessmap_fragment',
+      `#include <roughnessmap_fragment>
+roughnessFactor = ${DRY_ROUGHNESS.toFixed(2)} - ${ROUGHNESS_RANGE.toFixed(2)} * uMoisture;`,
+    )
+  }
+  soilMaterial.customProgramCacheKey = function customProgramCacheKey() {
+    return `${previousProgramCacheKey.call(this)}|${SOIL_SHADER_CACHE_KEY}`
+  }
+  soilMaterial.needsUpdate = true
+
+  return state
 }
 
 /**
@@ -54,6 +107,29 @@ export function updateSoilMoistureEffects(sectors) {
     throw new TypeError('sectors deve ser um array de THREE.Group.')
   }
 
-  for (const sector of sectors) validateSector(sector)
-  for (const sector of sectors) applySoilMoisture(sector)
+  for (let index = 0; index < sectors.length; index += 1) {
+    const sector = sectors[index]
+    validateSector(sector)
+
+    const material = sector.userData.soilMaterial
+    for (let previousIndex = 0; previousIndex < index; previousIndex += 1) {
+      if (sectors[previousIndex].userData.soilMaterial === material) {
+        throw new TypeError('Cada setor deve usar um material de solo independente.')
+      }
+    }
+
+    const existingState = soilShaderStates.get(material)
+    if (existingState && existingState.sector !== sector) {
+      throw new TypeError('Cada setor deve usar um material de solo independente.')
+    }
+  }
+
+  for (const sector of sectors) {
+    const state = initializeSoilMaterial(sector)
+    state.uniforms.uMoisture.value = THREE.MathUtils.clamp(
+      sector.userData.moisture,
+      0,
+      100,
+    ) / 100
+  }
 }
