@@ -1,4 +1,3 @@
-
 import * as THREE from 'three';
 
 export function createEquipment(scene) {
@@ -12,108 +11,229 @@ export function createEquipment(scene) {
   const tank = new THREE.Group();
   tank.name = 'water_tank';
 
-  // Material principal da caixa
-  const tankMaterial = new THREE.MeshStandardMaterial({
+  const tankMaterial = new THREE.MeshPhysicalMaterial({
     color: 0x287eaf,
-    roughness: 0.7,
-    metalness: 0.05
+    roughness: 0.58,
+    metalness: 0.08,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.72
   });
 
-  // Corpo principal com leve inclinação nas laterais
+  const tankHighlightMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x3b96c2,
+    roughness: 0.62,
+    metalness: 0.06,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.78
+  });
+
+  const detailMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x175879,
+    roughness: 0.48,
+    metalness: 0.18,
+    clearcoat: 0.08
+  });
+
+  const sealMaterial = new THREE.MeshStandardMaterial({
+    color: 0x26363d,
+    roughness: 0.8,
+    metalness: 0
+  });
+
+  // Corpo cilíndrico com fundo em levemente cônico e borda superior moldada
   const tankBody = new THREE.Mesh(
-    new THREE.CylinderGeometry(
-      1.85, 2, 3.5, 48, 4
-    ),
+    new THREE.CylinderGeometry(1.78, 1.98, 3.28, 64, 8),
     tankMaterial
   );
-
-  tankBody.position.y = 1.75;
+  tankBody.position.y = 1.82;
   tankBody.castShadow = true;
   tankBody.receiveShadow = true;
-
   tank.add(tankBody);
 
-  // Material dos detalhes estruturais
-  const detailMaterial = new THREE.MeshStandardMaterial({
-    color: 0x1d638b,
-    roughness: 0.65
-  });
+  // Fundo reforçado
+  const tankBottom = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.98, 1.72, 0.22, 64),
+    detailMaterial
+  );
+  tankBottom.position.y = 0.29;
+  tankBottom.castShadow = true;
+  tankBottom.receiveShadow = true;
+  tank.add(tankBottom);
 
-  // Anéis horizontais de reforço
-  const ringPositions = [
-    [0.55, 1.97],
-    [1.2, 1.94],
-    [1.85, 1.91],
-    [2.5, 1.88]
-  ];
+  // Base/pés discretos que sustentam o reservatório
+  const basePlate = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.12, 2.12, 0.12, 64),
+    sealMaterial
+  );
+  basePlate.position.y = 0.12;
+  basePlate.castShadow = true;
+  basePlate.receiveShadow = true;
+  tank.add(basePlate);
 
-  ringPositions.forEach(([height, radius]) => {
-
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(radius, 0.045, 12, 48),
+  for (const angle of [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4]) {
+    const foot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.48, 0.16, 0.72),
       detailMaterial
     );
+    foot.position.set(Math.cos(angle) * 1.48, 0.08, Math.sin(angle) * 1.48);
+    foot.rotation.y = -angle;
+    foot.castShadow = true;
+    tank.add(foot);
+  }
 
+  // Anéis horizontais de reforço
+  [0.72, 1.42, 2.12, 2.82].forEach((height, index) => {
+    const radius = 1.98 - index * 0.06;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, 0.055, 12, 64),
+      index === 1 || index === 3 ? tankHighlightMaterial : detailMaterial
+    );
     ring.rotation.x = Math.PI / 2;
     ring.position.y = height;
     ring.castShadow = true;
-
     tank.add(ring);
-
   });
 
-  // Borda superior da caixa
+  // Costuras verticais discretas na lateral
+  [-1.2, 0, 1.2].forEach((x) => {
+    const seam = new THREE.Mesh(
+      new THREE.BoxGeometry(0.025, 2.48, 0.018),
+      detailMaterial
+    );
+    seam.position.set(x, 1.82, 1.78 - Math.abs(x) * 0.08);
+    seam.castShadow = true;
+    tank.add(seam);
+  });
+
+  // Borda superior e tampa com acabamento moldado
   const topRim = new THREE.Mesh(
-    new THREE.TorusGeometry(1.84, 0.06, 12, 48),
+    new THREE.TorusGeometry(1.78, 0.09, 16, 64),
     detailMaterial
   );
-
   topRim.rotation.x = Math.PI / 2;
-  topRim.position.y = 3.47;
-
+  topRim.position.y = 3.48;
+  topRim.castShadow = true;
   tank.add(topRim);
 
-  // Tampa superior
   const lid = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.65, 0.65, 0.16, 32),
-    tankMaterial
+    new THREE.CylinderGeometry(1.58, 1.78, 0.18, 64),
+    tankHighlightMaterial
   );
-
-  lid.position.y = 3.56;
+  lid.position.y = 3.52;
   lid.castShadow = true;
-
+  lid.receiveShadow = true;
   tank.add(lid);
 
-  // Pequeno detalhe central da tampa
-  const lidHandle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.2, 0.2, 0.08, 24),
+  const lidCenter = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.34, 0.34, 0.12, 32),
     detailMaterial
   );
+  lidCenter.position.y = 3.66;
+  lidCenter.castShadow = true;
+  tank.add(lidCenter);
 
-  lidHandle.position.y = 3.68;
-
+  const lidHandle = new THREE.Mesh(
+    new THREE.TorusGeometry(0.18, 0.035, 10, 24, Math.PI * 1.65),
+    detailMaterial
+  );
+  lidHandle.rotation.x = Math.PI / 2;
+  lidHandle.position.set(0, 3.72, 0);
+  lidHandle.castShadow = true;
   tank.add(lidHandle);
 
-  // Posição inicial da caixa
+  // Tampa de inspeção lateral
+  const inspectionDoor = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.42, 0.055, 32),
+    tankHighlightMaterial
+  );
+  inspectionDoor.rotation.x = Math.PI / 2;
+  inspectionDoor.position.set(-0.72, 2.45, 1.56);
+  inspectionDoor.castShadow = true;
+  tank.add(inspectionDoor);
+
+  for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+    const bolt = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 10, 8),
+      detailMaterial
+    );
+    bolt.position.set(
+      -0.72 + Math.cos(angle) * 0.34,
+      2.45 + Math.sin(angle) * 0.34,
+      1.61
+    );
+    tank.add(bolt);
+  }
+
+  // Escada leve de acesso à tampa
+  for (const y of [0.85, 1.35, 1.85, 2.35, 2.85]) {
+    const rung = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.025, 0.58, 12),
+      detailMaterial
+    );
+    rung.rotation.z = Math.PI / 2;
+    rung.position.set(-1.65, y, 0.18);
+    rung.castShadow = true;
+    tank.add(rung);
+  }
+
+  [-1.92, -1.34].forEach((x) => {
+    const rail = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.025, 2.35, 12),
+      detailMaterial
+    );
+    rail.position.set(x, 1.82, 0.18);
+    rail.castShadow = true;
+    tank.add(rail);
+  });
+
+  // Posição e orientação existentes preservadas
   tank.position.set(-10, 0, -7.5);
   tank.rotation.y = -Math.PI / 2;
 
-  // Saída de água do reservatório
-  const tankOutletMaterial = new THREE.MeshStandardMaterial({
+  // Saída de água existente, agora com bocal, flange e vedação
+  const tankOutletMaterial = new THREE.MeshPhysicalMaterial({
     color: 0x777d83,
-    roughness: 0.4,
-    metalness: 0.7
+    roughness: 0.32,
+    metalness: 0.78,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.55
   });
 
   const tankOutlet = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16, 0.16, 0.4, 24),
+    new THREE.CylinderGeometry(0.16, 0.16, 0.42, 32),
     tankOutletMaterial
   );
-
   tankOutlet.rotation.z = Math.PI / 2;
   tankOutlet.position.set(2, 0.85, 0);
   tankOutlet.castShadow = true;
   tank.add(tankOutlet);
+
+  const tankOutletFlange = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.27, 0.27, 0.08, 32),
+    detailMaterial
+  );
+  tankOutletFlange.rotation.z = Math.PI / 2;
+  tankOutletFlange.position.set(1.82, 0.85, 0);
+  tankOutletFlange.castShadow = true;
+  tank.add(tankOutletFlange);
+
+  const outletSeal = new THREE.Mesh(
+    new THREE.TorusGeometry(0.18, 0.025, 10, 32),
+    sealMaterial
+  );
+  outletSeal.rotation.y = Math.PI / 2;
+  outletSeal.position.set(2.23, 0.85, 0);
+  tank.add(outletSeal);
+
+  // Entrada inferior complementar, sem alterar a conexão da bomba
+  const inletCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.24, 0.12, 32),
+    tankOutletMaterial
+  );
+  inletCollar.rotation.z = Math.PI / 2;
+  inletCollar.position.set(-1.92, 0.62, 0);
+  inletCollar.castShadow = true;
+  tank.add(inletCollar);
 
   tank.userData.outletCenter = tankOutlet;
 
