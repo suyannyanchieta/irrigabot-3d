@@ -55,9 +55,11 @@ function configureRepeatableTexture(texture, name, repeat = 4) {
   return texture
 }
 
-function createSoilPBRTextures() {
+function createSoilPBRTextures(options = {}) {
   const size = SOIL_TEXTURE_SIZE
-  const random = createSeededRandom(0x5a17a1)
+  const seed = options.seed ?? 0x5a17a1
+  const baseColor = options.baseColor ?? [158, 128, 91]
+  const random = createSeededRandom(seed)
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
@@ -76,7 +78,7 @@ function createSoilPBRTextures() {
     const smoothY = fy * fy * (3 - 2 * fy)
 
     const hash = (px, py) => {
-      let n = (px * 374761393 + py * 668265263) ^ 0x5a17a1
+      let n = (px * 374761393 + py * 668265263) ^ seed
       n = (n ^ (n >> 13)) * 1274126177
       return ((n ^ (n >> 16)) >>> 0) / 4294967295
     }
@@ -103,15 +105,15 @@ function createSoilPBRTextures() {
       const pixel = index * 4
       const mottling = (coarse - 0.5) * 24 + (medium - 0.5) * 12
       const particle = random() > 0.985 ? random() * 55 : 0
-      image.data[pixel] = Math.max(0, Math.min(255, 158 + mottling + particle))
-      image.data[pixel + 1] = Math.max(0, Math.min(255, 128 + mottling * 0.78 + particle * 0.45))
-      image.data[pixel + 2] = Math.max(0, Math.min(255, 91 + mottling * 0.48 + particle * 0.25))
+      image.data[pixel] = Math.max(0, Math.min(255, baseColor[0] + mottling + particle))
+      image.data[pixel + 1] = Math.max(0, Math.min(255, baseColor[1] + mottling * 0.78 + particle * 0.45))
+      image.data[pixel + 2] = Math.max(0, Math.min(255, baseColor[2] + mottling * 0.48 + particle * 0.25))
       image.data[pixel + 3] = 255
     }
   }
 
   context.putImageData(image, 0, 0)
-  const map = configureRepeatableTexture(new THREE.CanvasTexture(canvas), 'agricultural_soil_albedo', 4)
+  const map = configureRepeatableTexture(new THREE.CanvasTexture(canvas), 'agricultural_soil_albedo_primary', 4)
   map.colorSpace = THREE.SRGBColorSpace
 
   const normalCanvas = document.createElement('canvas')
@@ -138,7 +140,7 @@ function createSoilPBRTextures() {
   }
 
   normalContext.putImageData(normalImage, 0, 0)
-  const normalMap = configureRepeatableTexture(new THREE.CanvasTexture(normalCanvas), 'agricultural_soil_normal', 4)
+  const normalMap = configureRepeatableTexture(new THREE.CanvasTexture(normalCanvas), `agricultural_soil_normal_${textureSuffix}`, textureRepeat)
 
   const roughnessCanvas = document.createElement('canvas')
   roughnessCanvas.width = size
@@ -160,17 +162,21 @@ function createSoilPBRTextures() {
   }
 
   roughnessContext.putImageData(roughnessImage, 0, 0)
-  const roughnessMap = configureRepeatableTexture(new THREE.CanvasTexture(roughnessCanvas), 'agricultural_soil_roughness', 4)
+  const roughnessMap = configureRepeatableTexture(new THREE.CanvasTexture(roughnessCanvas), `agricultural_soil_roughness_${textureSuffix}`, textureRepeat)
 
   return { map, normalMap, roughnessMap }
 }
 
-function loadSoilTexture() {
-  const textures = createSoilPBRTextures()
+function loadSoilTexture(options = {}) {
+  const textures = createSoilPBRTextures(options)
 
   textures.normalMap.wrapS = THREE.RepeatWrapping
   textures.normalMap.wrapT = THREE.RepeatWrapping
-  textures.normalMap.repeat.set(4, 4)
+  textures.normalMap.repeat.copy(textures.map.repeat)
+
+  textures.roughnessMap.wrapS = THREE.RepeatWrapping
+  textures.roughnessMap.wrapT = THREE.RepeatWrapping
+  textures.roughnessMap.repeat.copy(textures.map.repeat)
 
   return textures
 }
@@ -242,35 +248,82 @@ export function createFarm(scene) {
   const terrainGroup = new THREE.Group()
   terrainGroup.name = 'terrain'
 
-  const groundMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x806b55,
-    map: null,
-    normalMap: null,
-    roughnessMap: null,
-    roughness: 0.94,
-    metalness: 0,
-    normalScale: new THREE.Vector2(0.28, 0.28),
-    bumpScale: 0.08,
+  const primarySoilTextures = loadSoilTexture({
+    seed: 0x5a17a1,
+    baseColor: [158, 128, 91],
+    nameSuffix: 'primary',
+    repeat: 5,
+  })
+  const compactedPathTextures = loadSoilTexture({
+    seed: 0x8b2c4f,
+    baseColor: [139, 112, 79],
+    nameSuffix: 'compacted',
+    repeat: 7,
   })
 
-  const terrainGeometry = new THREE.BoxGeometry(26, 0.4, 20)
-  const terrain = new THREE.Mesh(terrainGeometry, groundMaterial)
+  const sideMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x69533f,
+    map: primarySoilTextures.map,
+    normalMap: primarySoilTextures.normalMap,
+    roughnessMap: primarySoilTextures.roughnessMap,
+    roughness: 1,
+    metalness: 0,
+    normalScale: new THREE.Vector2(0.22, 0.22),
+  })
+
+  const groundMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x806b55,
+    map: primarySoilTextures.map,
+    normalMap: primarySoilTextures.normalMap,
+    roughnessMap: primarySoilTextures.roughnessMap,
+    roughness: 0.98,
+    metalness: 0,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+  })
+
+  const compactedPathMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x9a7b58,
+    map: compactedPathTextures.map,
+    normalMap: compactedPathTextures.normalMap,
+    roughnessMap: compactedPathTextures.roughnessMap,
+    roughness: 0.92,
+    metalness: 0,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+  })
+
+  const terrainShape = new THREE.Shape()
+  const perimeter = [
+    [-13.0, -9.72], [-10.8, -9.92], [-8.1, -9.78], [-5.3, -9.94],
+    [-2.1, -9.82], [1.0, -9.96], [4.2, -9.81], [7.0, -9.93],
+    [10.2, -9.76], [12.82, -9.58], [13.0, -6.8], [12.88, -3.7],
+    [13.05, -0.4], [12.82, 2.7], [12.96, 5.9], [12.72, 9.62],
+    [9.9, 9.82], [7.0, 9.68], [4.0, 9.88], [1.2, 9.74],
+    [-1.8, 9.92], [-4.8, 9.76], [-7.7, 9.88], [-10.5, 9.70],
+    [-12.86, 9.48], [-13.04, 6.7], [-12.88, 3.6], [-13.0, 0.2],
+    [-12.82, -3.2], [-13.08, -6.2],
+  ]
+  perimeter.forEach(([x, z], index) => {
+    if (index === 0) terrainShape.moveTo(x, z)
+    else terrainShape.lineTo(x, z)
+  })
+  terrainShape.closePath()
+
+  const terrainGeometry = new THREE.ExtrudeGeometry(terrainShape, {
+    depth: 0.42,
+    bevelEnabled: false,
+    curveSegments: 1,
+  })
+  terrainGeometry.rotateX(Math.PI / 2)
+  const terrain = new THREE.Mesh(terrainGeometry, [groundMaterial, sideMaterial])
 
   terrain.name = 'agricultural_terrain'
-  terrain.position.y = -0.2
+  terrain.position.y = 0.0
   terrain.receiveShadow = true
+  terrain.castShadow = true
   terrainGroup.add(terrain)
   farm.add(terrainGroup)
 
-  const sectorsGroup = new THREE.Group()
-  sectorsGroup.name = 'planting_sectors'
-  farm.add(sectorsGroup)
-  scene.add(farm)
-
-  const soilTextures = loadSoilTexture()
-  groundMaterial.map = soilTextures.map
-  groundMaterial.normalMap = soilTextures.normalMap
-  groundMaterial.roughnessMap = soilTextures.roughnessMap
+  const soilTextures = primarySoilTextures
   groundMaterial.needsUpdate = true
 
   const positions = [
@@ -374,6 +427,75 @@ export function createFarm(scene) {
       console.error('Não foi possível carregar public/models/lettuce-plant.glb.', error)
     },
   )
+
+  const circulationPaths = new THREE.Group()
+  circulationPaths.name = 'compacted_circulation_paths'
+
+  const verticalPath = new THREE.Mesh(
+    new THREE.BoxGeometry(1.35, 0.035, 19.2),
+    compactedPathMaterial,
+  )
+  verticalPath.name = 'circulation_path_vertical'
+  verticalPath.position.set(3.5, 0.018, 0)
+  verticalPath.receiveShadow = true
+
+  const horizontalPath = new THREE.Mesh(
+    new THREE.BoxGeometry(20.8, 0.035, 1.35),
+    compactedPathMaterial,
+  )
+  horizontalPath.name = 'circulation_path_horizontal'
+  horizontalPath.position.set(0.5, 0.021, 0)
+  horizontalPath.receiveShadow = true
+
+  circulationPaths.add(verticalPath, horizontalPath)
+  terrainGroup.add(circulationPaths)
+
+  const vegetationPatchMaterial = new THREE.MeshStandardMaterial({
+    color: 0x557b3d,
+    roughness: 0.9,
+    metalness: 0,
+  })
+  const vegetationPatchAccentMaterial = new THREE.MeshStandardMaterial({
+    color: 0x6f9049,
+    roughness: 0.88,
+    metalness: 0,
+  })
+
+  const groundVegetation = new THREE.Group()
+  groundVegetation.name = 'natural_ground_vegetation'
+  const patchPositions = [
+    [-11.2, -7.7], [-8.8, -7.9], [-11.5, -4.2], [-9.7, 6.9],
+    [-11.4, 7.8], [-6.8, 7.9], [-6.4, -8.0], [10.8, -7.9],
+    [11.3, -4.8], [10.9, 4.9], [11.5, 7.7], [8.8, 8.8],
+    [12.0, 0.8], [-12.0, 0.4], [5.8, 9.1], [3.8, -9.1],
+  ]
+
+  patchPositions.forEach(([x, z], patchIndex) => {
+    const patch = new THREE.Group()
+    patch.name = `ground_vegetation_patch_${patchIndex + 1}`
+
+    for (let bladeIndex = 0; bladeIndex < 4; bladeIndex += 1) {
+      const blade = new THREE.Mesh(
+        new THREE.ConeGeometry(0.09, 0.28 + (bladeIndex % 2) * 0.08, 5),
+        bladeIndex % 2 === 0 ? vegetationPatchMaterial : vegetationPatchAccentMaterial,
+      )
+      blade.position.set(
+        (bladeIndex - 1.5) * 0.09,
+        0.14,
+        ((bladeIndex % 3) - 1) * 0.08,
+      )
+      blade.rotation.z = (bladeIndex - 1.5) * 0.11
+      blade.castShadow = true
+      blade.receiveShadow = true
+      patch.add(blade)
+    }
+
+    patch.position.set(x, 0.04, z)
+    patch.rotation.y = patchIndex * 0.73
+    groundVegetation.add(patch)
+  })
+
+  terrainGroup.add(groundVegetation)
 
   return { farm, terrainGroup, sectorsGroup, terrain, sectors }
 }
