@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import {
   LETTUCE_LAYOUT,
   configurePBRMaterials,
+  createSectorSoilGeometry,
   getPlantPerformanceStats,
   normalizeModel,
 } from '../src/objects.js'
@@ -82,4 +83,69 @@ test('reports unique geometry and triangle counts for performance diagnostics', 
   assert.equal(stats.meshCount, 2)
   assert.equal(stats.geometryCount, 1)
   assert.equal(stats.triangleCount, 12)
+})
+
+test('creates sector soil geometry with correct dimensions and UV coordinates', () => {
+  const geometry = createSectorSoilGeometry()
+
+  assert.equal(geometry.type, 'BufferGeometry')
+  assert.ok(geometry.attributes.position.array.every((value) => Math.abs(value) <= 3.5))
+  assert.ok(geometry.attributes.uv.array.every((value) => value >= 0 && value <= 1))
+})
+
+test('creates a 7x7 rounded sector with exact 0.15 height and tapered sides', () => {
+  const geometry = createSectorSoilGeometry()
+  geometry.computeBoundingBox()
+
+  const bounds = geometry.boundingBox
+  const size = bounds.getSize(new THREE.Vector3())
+
+  assert.ok(Math.abs(size.x - 7) < 1e-6)
+  assert.ok(Math.abs(size.y - 0.15) < 1e-6)
+  assert.ok(Math.abs(size.z - 7) < 1e-6)
+  assert.ok(Math.abs(bounds.min.y) < 1e-6)
+  assert.ok(Math.abs(bounds.max.y - 0.15) < 1e-6)
+
+  const position = geometry.getAttribute('position')
+  let topMaxHalfSize = 0
+  let bottomMaxHalfSize = 0
+  let hasRoundedTopCorner = false
+
+  for (let i = 0; i < position.count; i += 1) {
+    const x = position.getX(i)
+    const z = position.getZ(i)
+    const y = position.getY(i)
+
+    if (Math.abs(y - 0.15) < 1e-6) {
+      topMaxHalfSize = Math.max(topMaxHalfSize, Math.abs(x), Math.abs(z))
+      if (Math.abs(Math.abs(x) - 3.5) < 1e-6
+        && Math.abs(Math.abs(z) - 3.5) < 1e-6) {
+        hasRoundedTopCorner = true
+      }
+    }
+
+    if (Math.abs(y) < 1e-6) {
+      bottomMaxHalfSize = Math.max(bottomMaxHalfSize, Math.abs(x), Math.abs(z))
+    }
+  }
+
+  assert.equal(hasRoundedTopCorner, false)
+  assert.ok(topMaxHalfSize < bottomMaxHalfSize)
+  assert.ok(Math.abs(bottomMaxHalfSize - 3.5) < 1e-6)
+  assert.ok(Math.abs(topMaxHalfSize - 3.38) < 1e-6)
+})
+
+test('maps the rounded sector top with planar UV coordinates', () => {
+  const geometry = createSectorSoilGeometry()
+  const position = geometry.getAttribute('position')
+  const uv = geometry.getAttribute('uv')
+
+  for (let i = 0; i < position.count; i += 1) {
+    if (Math.abs(position.getY(i) - 0.15) < 1e-6) {
+      const expectedU = (position.getX(i) + 3.38) / 6.76
+      const expectedV = (position.getZ(i) + 3.38) / 6.76
+      assert.ok(Math.abs(uv.getX(i) - expectedU) < 1e-6)
+      assert.ok(Math.abs(uv.getY(i) - expectedV) < 1e-6)
+    }
+  }
 })
