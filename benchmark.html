@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Ferramenta isolada de avaliação de desempenho gráfico do IrrigaBot 3D."
+    />
+    <title>IrrigaBot 3D | Benchmark gráfico</title>
+  </head>
+  <body>
+    <header class="benchmark-header">
+      <div>
+        <h1>Benchmark gráfico · IrrigaBot 3D</h1>
+        <p>Execução experimental isolada; a aplicação oficial e sua FSM não são alteradas.</p>
+      </div>
+      <a href="/">Voltar à aplicação</a>
+    </header>
+
+    <main class="benchmark-layout">
+      <section class="scene-panel" aria-label="Cena tridimensional usada no benchmark">
+        <div id="benchmark-viewport"></div>
+      </section>
+
+      <aside class="control-panel" aria-labelledby="controls-title">
+        <h2 id="controls-title">Protocolo de execução</h2>
+        <p class="protocol">
+          Cenários A (0) e B (4) são obrigatórios; C (1) e D (2) são complementares.
+          Cada repetição aquece por <strong id="warmup-duration"></strong> e mede
+          por <strong id="measurement-duration"></strong>. Mínimo de três repetições.
+        </p>
+        <div class="form-row">
+          <label for="scenario">Cenário individual</label>
+          <select id="scenario"></select>
+        </div>
+        <div class="form-row">
+          <label for="repetitions">Repetições por cenário (mínimo 3)</label>
+          <input id="repetitions" type="number" min="3" step="1" value="3" />
+        </div>
+        <div class="form-row">
+          <span class="form-label">Resolução de renderização · pixel ratio 1</span>
+          <div class="resolution-fields">
+            <label>
+              Largura
+              <input id="resolution-width" type="number" min="1" step="1" value="1920" />
+            </label>
+            <label>
+              Altura
+              <input id="resolution-height" type="number" min="1" step="1" value="1080" />
+            </label>
+          </div>
+        </div>
+        <p class="protocol">
+          Sombras: <strong id="shadow-map-size"></strong>. Umidade inicial vem do modelo
+          oficial e permanece congelada durante os cenários; somente o estado de irrigação
+          é mantido pelo benchmark para evitar encerramento da FSM.
+        </p>
+        <div class="button-stack">
+          <button id="start-benchmark" type="button" disabled>Iniciar cenário</button>
+          <button id="run-all" type="button" disabled>Executar todos os cenários</button>
+          <button id="cancel-benchmark" class="secondary" type="button" disabled>Cancelar</button>
+        </div>
+        <p id="status-message" class="status" role="status" aria-live="polite">
+          Preparando cena…
+        </p>
+        <progress id="progress" max="100" value="0" aria-label="Progresso do benchmark"></progress>
+        <p id="progress-message" class="progress-copy">Aguardando carregamento dos recursos.</p>
+      </aside>
+
+      <section class="results-panel" aria-labelledby="results-title">
+        <div class="results-heading">
+          <h2 id="results-title">Resultados medidos</h2>
+          <button id="export-csv" type="button" disabled>Exportar CSV</button>
+        </div>
+        <h3>Repetições concluídas</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Cenário</th><th>Nome</th><th>Rep.</th>
+                <th>FPS médio</th><th>FPS mín.</th><th>FPS máx.</th>
+                <th>Frame médio (ms)</th><th>P95 (ms)</th><th>P99 (ms)</th>
+                <th>Draw calls</th><th>Triângulos</th><th>Partículas ativas</th>
+              </tr>
+            </thead>
+            <tbody id="run-results"></tbody>
+          </table>
+        </div>
+        <h3>Agregado por cenário · disponível após todas as repetições planejadas</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Cenário</th><th>Nome</th><th>Rep.</th>
+                <th>FPS médio</th><th>FPS mín.</th><th>FPS máx.</th>
+                <th>Frame médio (ms)</th><th>P95 (ms)</th><th>P99 (ms)</th>
+                <th>Draw calls</th><th>Triângulos</th><th>Partículas ativas</th>
+              </tr>
+            </thead>
+            <tbody id="aggregate-results"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <p class="method-note">
+        O intervalo entre quadros é medido com <code>performance.now()</code>; o custo CPU
+        isolado da chamada <code>renderer.render()</code> também é registrado, sem ser
+        apresentado como tempo de GPU. Draw calls e triângulos vêm de
+        <code>renderer.info.render</code>. A medição é invalidada se a aba sair do primeiro
+        plano ou se o buffer de renderização mudar.
+      </p>
+    </main>
+    <script type="module" src="/src/graphics-benchmark-ui.js"></script>
+  </body>
+</html>
