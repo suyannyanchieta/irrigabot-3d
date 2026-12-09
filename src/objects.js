@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
+const SECTOR_WIDTH = 7
+const SECTOR_HEIGHT = 0.15
 const SOIL_TEXTURE_SIZE = 384
 const LETTUCE_PLANT_TARGET_SIZE = 0.58
 
@@ -256,12 +258,6 @@ export function createFarm(scene) {
     nameSuffix: 'primary',
     repeat: 5,
   })
-  const compactedPathTextures = loadSoilTexture({
-    seed: 0x8b2c4f,
-    baseColor: [139, 112, 79],
-    nameSuffix: 'compacted',
-    repeat: 7,
-  })
 
   const sideMaterial = new THREE.MeshPhysicalMaterial({
     color: 0x69533f,
@@ -281,16 +277,6 @@ export function createFarm(scene) {
     roughness: 0.98,
     metalness: 0,
     normalScale: new THREE.Vector2(0.32, 0.32),
-  })
-
-  const compactedPathMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x9a7b58,
-    map: compactedPathTextures.map,
-    normalMap: compactedPathTextures.normalMap,
-    roughnessMap: compactedPathTextures.roughnessMap,
-    roughness: 0.92,
-    metalness: 0,
-    normalScale: new THREE.Vector2(0.42, 0.42),
   })
 
   const terrainShape = new THREE.Shape()
@@ -368,7 +354,7 @@ export function createFarm(scene) {
     })
 
     const soil = new THREE.Mesh(
-      new THREE.BoxGeometry(7, 0.15, 7),
+      createSectorSoilGeometry(),
       soilMaterial,
     )
 
@@ -434,28 +420,6 @@ export function createFarm(scene) {
       console.error('Não foi possível carregar public/models/lettuce-plant.glb.', error)
     },
   )
-
-  const circulationPaths = new THREE.Group()
-  circulationPaths.name = 'compacted_circulation_paths'
-
-  const verticalPath = new THREE.Mesh(
-    new THREE.BoxGeometry(1.35, 0.035, 19.2),
-    compactedPathMaterial,
-  )
-  verticalPath.name = 'circulation_path_vertical'
-  verticalPath.position.set(3.5, 0.018, 0)
-  verticalPath.receiveShadow = true
-
-  const horizontalPath = new THREE.Mesh(
-    new THREE.BoxGeometry(20.8, 0.035, 1.35),
-    compactedPathMaterial,
-  )
-  horizontalPath.name = 'circulation_path_horizontal'
-  horizontalPath.position.set(0.5, 0.021, 0)
-  horizontalPath.receiveShadow = true
-
-  circulationPaths.add(verticalPath, horizontalPath)
-  terrainGroup.add(circulationPaths)
 
   const vegetationPatchMaterial = new THREE.MeshStandardMaterial({
     color: 0x557b3d,
@@ -538,4 +502,112 @@ export function configurePBRMaterials(root) {
       material.needsUpdate = true
     }
   })
+}
+
+export function createSectorSoilGeometry(options = {}) {
+  const width = options.width ?? SECTOR_WIDTH
+  const height = options.height ?? SECTOR_HEIGHT
+  const cornerRadius = options.cornerRadius ?? 0.7
+  const segmentsPerCorner = options.segmentsPerCorner ?? 12
+
+  if (width <= 0 || height <= 0 || cornerRadius <= 0 || cornerRadius > width / 2) {
+    throw new RangeError('Dimensões do setor ou raio dos cantos inválidos.')
+  }
+  if (!Number.isInteger(segmentsPerCorner) || segmentsPerCorner < 3) {
+    throw new RangeError('O número de segmentos dos cantos deve ser um inteiro maior ou igual a 3.')
+  }
+
+  const geometry = new THREE.BufferGeometry()
+  const positions = []
+  const uvs = []
+  const indices = []
+
+  const addVertex = (x, y, z, u, v) => {
+    const index = positions.length / 3
+    positions.push(x, y, z)
+    uvs.push(u, v)
+    return index
+  }
+
+  const createRoundedRing = (halfSize, radius, y, uvV) => {
+    const ring = []
+    const corners = [
+      { cx: halfSize - radius, cz: halfSize - radius, start: 0, end: Math.PI / 2 },
+      { cx: -halfSize + radius, cz: halfSize - radius, start: Math.PI / 2, end: Math.PI },
+      { cx: -halfSize + radius, cz: -halfSize + radius, start: Math.PI, end: Math.PI * 1.5 },
+      { cx: halfSize - radius, cz: -halfSize + radius, start: Math.PI * 1.5, end: Math.PI * 2 },
+    ]
+
+    let sideIndex = 0
+    for (const corner of corners) {
+      for (let segment = 0; segment < segmentsPerCorner; segment += 1) {
+        const t = segment / segmentsPerCorner
+        const angle = THREE.MathUtils.lerp(corner.start, corner.end, t)
+        const x = corner.cx + radius * Math.cos(angle)
+        const z = corner.cz + radius * Math.sin(angle)
+        const u = sideIndex / (segmentsPerCorner * 4)
+        ring.push(addVertex(x, y, z, u, uvV))
+        sideIndex += 1
+      }
+    }
+
+    return ring
+  }
+
+  const baseHalfSize = width / 2
+  const topHalfSize = baseHalfSize - 0.12
+  const topRadius = cornerRadius * 0.86
+
+  const bottomRing = createRoundedRing(baseHalfSize, cornerRadius, 0, 0)
+  const lowerRing = createRoundedRing(baseHalfSize - 0.02, cornerRadius * 0.94, height * 0.22, 0.22)
+  const midLowerRing = createRoundedRing(baseHalfSize - 0.04, cornerRadius * 0.91, height * 0.48, 0.48)
+  const midUpperRing = createRoundedRing(baseHalfSize - 0.07, cornerRadius * 0.88, height * 0.72, 0.72)
+  const shoulderRing = createRoundedRing(baseHalfSize - 0.10, cornerRadius * 0.86, height * 0.88, 0.88)
+  const topRing = createRoundedRing(topHalfSize, topRadius, height, 1)
+
+  for (const vertexIndex of topRing) {
+    const positionIndex = vertexIndex * 3
+    const uvIndex = vertexIndex * 2
+    const x = positions[positionIndex]
+    const z = positions[positionIndex + 2]
+    uvs[uvIndex] = (x + topHalfSize) / (topHalfSize * 2)
+    uvs[uvIndex + 1] = (z + topHalfSize) / (topHalfSize * 2)
+  }
+
+  const topCenter = addVertex(0, height, 0, 0.5, 0.5)
+  const ringCount = topRing.length
+  for (let i = 0; i < ringCount; i += 1) {
+    const next = (i + 1) % ringCount
+    indices.push(topCenter, topRing[next], topRing[i])
+  }
+
+  const addSide = (upperRing, lowerRing) => {
+    const count = upperRing.length
+    for (let i = 0; i < count; i += 1) {
+      const next = (i + 1) % count
+      indices.push(upperRing[i], upperRing[next], lowerRing[i])
+      indices.push(upperRing[next], lowerRing[next], lowerRing[i])
+    }
+  }
+
+  addSide(topRing, shoulderRing)
+  addSide(shoulderRing, midUpperRing)
+  addSide(midUpperRing, midLowerRing)
+  addSide(midLowerRing, lowerRing)
+  addSide(lowerRing, bottomRing)
+
+  const bottomCenter = addVertex(0, 0, 0, 0.5, 0.5)
+  for (let i = 0; i < ringCount; i += 1) {
+    const next = (i + 1) % ringCount
+    indices.push(bottomCenter, bottomRing[i], bottomRing[next])
+  }
+
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  geometry.computeBoundingBox()
+  geometry.computeBoundingSphere()
+
+  return geometry
 }
