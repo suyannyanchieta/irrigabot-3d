@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
-const SOIL_TEXTURE_URL = new URL('./assets/agricultural-soil.svg', import.meta.url).href
+const SOIL_TEXTURE_SIZE = 384
 const LETTUCE_PLANT_TARGET_SIZE = 0.58
 
 export const LETTUCE_LAYOUT = Object.freeze([
@@ -38,22 +38,149 @@ export function normalizeModel(root, options = {}) {
   root.position.y += groundHeight
 }
 
-function loadSoilTexture() {
-  const texture = new THREE.TextureLoader().load(
-    SOIL_TEXTURE_URL,
-    undefined,
-    undefined,
-    (error) => console.error('Não foi possível carregar a textura de solo agrícola.', error),
-  )
+function createSeededRandom(seed) {
+  let state = seed >>> 0
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0
+    return state / 4294967296
+  }
+}
 
-  texture.colorSpace = THREE.SRGBColorSpace
+function configureRepeatableTexture(texture, name, repeat = 4) {
   texture.wrapS = THREE.RepeatWrapping
   texture.wrapT = THREE.RepeatWrapping
-  texture.repeat.set(3, 3)
-  texture.anisotropy = 4
-  texture.name = 'agricultural_soil_tileable'
-
+  texture.repeat.set(repeat, repeat)
+  texture.anisotropy = 8
+  texture.name = name
   return texture
+}
+
+function createSoilPBRTextures(options = {}) {
+  const size = SOIL_TEXTURE_SIZE
+  const seed = options.seed ?? 0x5a17a1
+  const baseColor = options.baseColor ?? [158, 128, 91]
+  const textureSuffix = options.nameSuffix ?? 'primary'
+  const textureRepeat = options.repeat ?? 4
+  const random = createSeededRandom(seed)
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext('2d', { alpha: false })
+  const image = context.createImageData(size, size)
+  const height = new Float32Array(size * size)
+
+  const valueNoise = (x, y, scale) => {
+    const gx = x / scale
+    const gy = y / scale
+    const ix = Math.floor(gx)
+    const iy = Math.floor(gy)
+    const fx = gx - ix
+    const fy = gy - iy
+    const smoothX = fx * fx * (3 - 2 * fx)
+    const smoothY = fy * fy * (3 - 2 * fy)
+
+    const hash = (px, py) => {
+      let n = (px * 374761393 + py * 668265263) ^ seed
+      n = (n ^ (n >> 13)) * 1274126177
+      return ((n ^ (n >> 16)) >>> 0) / 4294967295
+    }
+
+    const a = hash(ix, iy)
+    const b = hash(ix + 1, iy)
+    const c = hash(ix, iy + 1)
+    const d = hash(ix + 1, iy + 1)
+    const top = a + (b - a) * smoothX
+    const bottom = c + (d - c) * smoothX
+    return top + (bottom - top) * smoothY
+  }
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const index = y * size + x
+      const coarse = valueNoise(x, y, 46)
+      const medium = valueNoise(x + 31, y - 17, 13)
+      const fine = valueNoise(x - 57, y + 29, 3.5)
+      const grain = random() * 0.16
+      const h = coarse * 0.48 + medium * 0.34 + fine * 0.18 + grain * 0.12
+      height[index] = h
+
+      const pixel = index * 4
+      const mottling = (coarse - 0.5) * 24 + (medium - 0.5) * 12
+      const particle = random() > 0.985 ? random() * 55 : 0
+      image.data[pixel] = Math.max(0, Math.min(255, baseColor[0] + mottling + particle))
+      image.data[pixel + 1] = Math.max(0, Math.min(255, baseColor[1] + mottling * 0.78 + particle * 0.45))
+      image.data[pixel + 2] = Math.max(0, Math.min(255, baseColor[2] + mottling * 0.48 + particle * 0.25))
+      image.data[pixel + 3] = 255
+    }
+  }
+
+  context.putImageData(image, 0, 0)
+  const map = configureRepeatableTexture(new THREE.CanvasTexture(canvas), `agricultural_soil_albedo_${textureSuffix}`, textureRepeat)
+  map.colorSpace = THREE.SRGBColorSpace
+
+  const normalCanvas = document.createElement('canvas')
+  normalCanvas.width = size
+  normalCanvas.height = size
+  const normalContext = normalCanvas.getContext('2d', { alpha: false })
+  const normalImage = normalContext.createImageData(size, size)
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const left = height[y * size + Math.max(0, x - 1)]
+      const right = height[y * size + Math.min(size - 1, x + 1)]
+      const up = height[Math.max(0, y - 1) * size + x]
+      const down = height[Math.min(size - 1, y + 1) * size + x]
+      const dx = (left - right) * 4.5
+      const dy = (up - down) * 4.5
+      const normal = new THREE.Vector3(dx, dy, 1).normalize()
+      const pixel = (y * size + x) * 4
+      normalImage.data[pixel] = Math.round((normal.x * 0.5 + 0.5) * 255)
+      normalImage.data[pixel + 1] = Math.round((normal.y * 0.5 + 0.5) * 255)
+      normalImage.data[pixel + 2] = Math.round((normal.z * 0.5 + 0.5) * 255)
+      normalImage.data[pixel + 3] = 255
+    }
+  }
+
+  normalContext.putImageData(normalImage, 0, 0)
+  const normalMap = configureRepeatableTexture(new THREE.CanvasTexture(normalCanvas), `agricultural_soil_normal_${textureSuffix}`, textureRepeat)
+
+  const roughnessCanvas = document.createElement('canvas')
+  roughnessCanvas.width = size
+  roughnessCanvas.height = size
+  const roughnessContext = roughnessCanvas.getContext('2d', { alpha: false })
+  const roughnessImage = roughnessContext.createImageData(size, size)
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const index = y * size + x
+      const variation = height[index] * 32 + random() * 10
+      const roughness = Math.max(150, Math.min(245, 215 + variation))
+      const pixel = index * 4
+      roughnessImage.data[pixel] = roughness
+      roughnessImage.data[pixel + 1] = roughness
+      roughnessImage.data[pixel + 2] = roughness
+      roughnessImage.data[pixel + 3] = 255
+    }
+  }
+
+  roughnessContext.putImageData(roughnessImage, 0, 0)
+  const roughnessMap = configureRepeatableTexture(new THREE.CanvasTexture(roughnessCanvas), `agricultural_soil_roughness_${textureSuffix}`, textureRepeat)
+
+  return { map, normalMap, roughnessMap }
+}
+
+function loadSoilTexture(options = {}) {
+  const textures = createSoilPBRTextures(options)
+
+  textures.normalMap.wrapS = THREE.RepeatWrapping
+  textures.normalMap.wrapT = THREE.RepeatWrapping
+  textures.normalMap.repeat.copy(textures.map.repeat)
+
+  textures.roughnessMap.wrapS = THREE.RepeatWrapping
+  textures.roughnessMap.wrapT = THREE.RepeatWrapping
+  textures.roughnessMap.repeat.copy(textures.map.repeat)
+
+  return textures
 }
 
 function configurePlantForPerformance(root) {
@@ -123,18 +250,78 @@ export function createFarm(scene) {
   const terrainGroup = new THREE.Group()
   terrainGroup.name = 'terrain'
 
-  const groundMaterial = new THREE.MeshStandardMaterial({
-    color: 0x7a5a3c,
-    roughness: 0.92,
-    metalness: 0,
+  const primarySoilTextures = loadSoilTexture({
+    seed: 0x5a17a1,
+    baseColor: [158, 128, 91],
+    nameSuffix: 'primary',
+    repeat: 5,
+  })
+  const compactedPathTextures = loadSoilTexture({
+    seed: 0x8b2c4f,
+    baseColor: [139, 112, 79],
+    nameSuffix: 'compacted',
+    repeat: 7,
   })
 
-  const terrainGeometry = new THREE.BoxGeometry(26, 0.4, 20)
-  const terrain = new THREE.Mesh(terrainGeometry, groundMaterial)
+  const sideMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x69533f,
+    map: primarySoilTextures.map,
+    normalMap: primarySoilTextures.normalMap,
+    roughnessMap: primarySoilTextures.roughnessMap,
+    roughness: 1,
+    metalness: 0,
+    normalScale: new THREE.Vector2(0.22, 0.22),
+  })
+
+  const groundMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x806b55,
+    map: primarySoilTextures.map,
+    normalMap: primarySoilTextures.normalMap,
+    roughnessMap: primarySoilTextures.roughnessMap,
+    roughness: 0.98,
+    metalness: 0,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+  })
+
+  const compactedPathMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x9a7b58,
+    map: compactedPathTextures.map,
+    normalMap: compactedPathTextures.normalMap,
+    roughnessMap: compactedPathTextures.roughnessMap,
+    roughness: 0.92,
+    metalness: 0,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+  })
+
+  const terrainShape = new THREE.Shape()
+  const perimeter = [
+    [-13.0, -9.72], [-10.8, -9.92], [-8.1, -9.78], [-5.3, -9.94],
+    [-2.1, -9.82], [1.0, -9.96], [4.2, -9.81], [7.0, -9.93],
+    [10.2, -9.76], [12.82, -9.58], [13.0, -6.8], [12.88, -3.7],
+    [13.05, -0.4], [12.82, 2.7], [12.96, 5.9], [12.72, 9.62],
+    [9.9, 9.82], [7.0, 9.68], [4.0, 9.88], [1.2, 9.74],
+    [-1.8, 9.92], [-4.8, 9.76], [-7.7, 9.88], [-10.5, 9.70],
+    [-12.86, 9.48], [-13.04, 6.7], [-12.88, 3.6], [-13.0, 0.2],
+    [-12.82, -3.2], [-13.08, -6.2],
+  ]
+  perimeter.forEach(([x, z], index) => {
+    if (index === 0) terrainShape.moveTo(x, z)
+    else terrainShape.lineTo(x, z)
+  })
+  terrainShape.closePath()
+
+  const terrainGeometry = new THREE.ExtrudeGeometry(terrainShape, {
+    depth: 0.42,
+    bevelEnabled: false,
+    curveSegments: 1,
+  })
+  terrainGeometry.rotateX(Math.PI / 2)
+  const terrain = new THREE.Mesh(terrainGeometry, [groundMaterial, sideMaterial])
 
   terrain.name = 'agricultural_terrain'
-  terrain.position.y = -0.2
+  terrain.position.y = 0.0
   terrain.receiveShadow = true
+  terrain.castShadow = true
   terrainGroup.add(terrain)
   farm.add(terrainGroup)
 
@@ -143,7 +330,9 @@ export function createFarm(scene) {
   farm.add(sectorsGroup)
   scene.add(farm)
 
-  const soilTexture = loadSoilTexture()
+  const soilTextures = primarySoilTextures
+  groundMaterial.needsUpdate = true
+
   const positions = [
     [-0.5, -4.5],
     [7.5, -4.5],
@@ -166,11 +355,16 @@ export function createFarm(scene) {
 
     const soilMaterial = new THREE.MeshPhysicalMaterial({
       color: sectorTints[index],
-      map: soilTexture,
+      map: soilTextures.map,
+      normalMap: soilTextures.normalMap,
+      roughnessMap: soilTextures.roughnessMap,
+      bumpMap: soilTextures.normalMap,
+      bumpScale: 0.06,
       roughness: 0.96,
       metalness: 0,
       clearcoat: 0,
       clearcoatRoughness: 1,
+      normalScale: new THREE.Vector2(0.38, 0.38),
     })
 
     const soil = new THREE.Mesh(
@@ -240,6 +434,75 @@ export function createFarm(scene) {
       console.error('Não foi possível carregar public/models/lettuce-plant.glb.', error)
     },
   )
+
+  const circulationPaths = new THREE.Group()
+  circulationPaths.name = 'compacted_circulation_paths'
+
+  const verticalPath = new THREE.Mesh(
+    new THREE.BoxGeometry(1.35, 0.035, 19.2),
+    compactedPathMaterial,
+  )
+  verticalPath.name = 'circulation_path_vertical'
+  verticalPath.position.set(3.5, 0.018, 0)
+  verticalPath.receiveShadow = true
+
+  const horizontalPath = new THREE.Mesh(
+    new THREE.BoxGeometry(20.8, 0.035, 1.35),
+    compactedPathMaterial,
+  )
+  horizontalPath.name = 'circulation_path_horizontal'
+  horizontalPath.position.set(0.5, 0.021, 0)
+  horizontalPath.receiveShadow = true
+
+  circulationPaths.add(verticalPath, horizontalPath)
+  terrainGroup.add(circulationPaths)
+
+  const vegetationPatchMaterial = new THREE.MeshStandardMaterial({
+    color: 0x557b3d,
+    roughness: 0.9,
+    metalness: 0,
+  })
+  const vegetationPatchAccentMaterial = new THREE.MeshStandardMaterial({
+    color: 0x6f9049,
+    roughness: 0.88,
+    metalness: 0,
+  })
+
+  const groundVegetation = new THREE.Group()
+  groundVegetation.name = 'natural_ground_vegetation'
+  const patchPositions = [
+    [-11.2, -7.7], [-8.8, -7.9], [-11.5, -4.2], [-9.7, 6.9],
+    [-11.4, 7.8], [-6.8, 7.9], [-6.4, -8.0], [10.8, -7.9],
+    [11.3, -4.8], [10.9, 4.9], [11.5, 7.7], [8.8, 8.8],
+    [12.0, 0.8], [-12.0, 0.4], [5.8, 9.1], [3.8, -9.1],
+  ]
+
+  patchPositions.forEach(([x, z], patchIndex) => {
+    const patch = new THREE.Group()
+    patch.name = `ground_vegetation_patch_${patchIndex + 1}`
+
+    for (let bladeIndex = 0; bladeIndex < 4; bladeIndex += 1) {
+      const blade = new THREE.Mesh(
+        new THREE.ConeGeometry(0.09, 0.28 + (bladeIndex % 2) * 0.08, 5),
+        bladeIndex % 2 === 0 ? vegetationPatchMaterial : vegetationPatchAccentMaterial,
+      )
+      blade.position.set(
+        (bladeIndex - 1.5) * 0.09,
+        0.14,
+        ((bladeIndex % 3) - 1) * 0.08,
+      )
+      blade.rotation.z = (bladeIndex - 1.5) * 0.11
+      blade.castShadow = true
+      blade.receiveShadow = true
+      patch.add(blade)
+    }
+
+    patch.position.set(x, 0.04, z)
+    patch.rotation.y = patchIndex * 0.73
+    groundVegetation.add(patch)
+  })
+
+  terrainGroup.add(groundVegetation)
 
   return { farm, terrainGroup, sectorsGroup, terrain, sectors }
 }
