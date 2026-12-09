@@ -20,7 +20,9 @@ function createSector(sectorId, moisture, color) {
 function compileSoilShader(sector) {
   const shader = {
     uniforms: {},
-    fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+    fragmentShader: sector.userData.soilMaterial.isMeshPhysicalMaterial
+      ? THREE.ShaderLib.physical.fragmentShader
+      : THREE.ShaderLib.standard.fragmentShader,
   }
 
   sector.userData.soilMaterial.onBeforeCompile(shader, {})
@@ -50,10 +52,47 @@ test('injects texture-preserving soil tint and exact PBR roughness expressions',
   updateSoilMoistureEffects([sector])
 
   const { fragmentShader } = compileSoilShader(sector)
-  assert.match(fragmentShader, /diffuseColor\.rgb \*= mix\(vec3\(1\.0\), vec3\(0\.20\), uMoisture\);/)
+  assert.match(fragmentShader, /diffuseColor\.rgb \*= mix\(vec3\(1\.0\), vec3\(0\.20\), soilLocalMoisture\);/)
   assert.match(fragmentShader, /roughnessFactor = 0\.92 - 0\.47 \* uMoisture;/)
   assert.equal((fragmentShader.match(/diffuseColor\.rgb \*= mix/g) ?? []).length, 1)
   assert.equal((fragmentShader.match(/roughnessFactor = 0\.92/g) ?? []).length, 1)
+})
+
+test('adds filtered multi-scale procedural relief and irregular moisture patches', () => {
+  const sector = createSector(1, 70, 0x76563b)
+  updateSoilMoistureEffects([sector])
+
+  const { fragmentShader } = compileSoilShader(sector)
+  assert.match(fragmentShader, /smoothstep\(0\.30, 0\.70, soilLocalMoisture\)/)
+  assert.match(fragmentShader, /soilTextureContrast = mix\(1\.0, 1\.7,/)
+  assert.match(fragmentShader, /soilPatchNoise = soilValueNoiseGradient\(vMapUv \* 2\.6\)\.x/)
+  assert.match(fragmentShader, /soilLocalMoisture = clamp\(uMoisture \* \(0\.68 \+ 0\.64 \* soilPatchNoise\)/)
+  assert.match(fragmentShader, /soilValueNoiseGradient\(uv \* 2\.0\)/)
+  assert.match(fragmentShader, /soilValueNoiseGradient\(uv \* 9\.0\)/)
+  assert.match(fragmentShader, /soilValueNoiseGradient\(uv \* 36\.0\)/)
+  assert.match(fragmentShader, /soilTextureHeight = dot\(sampledDiffuseColor\.rgb/)
+  assert.match(fragmentShader, /soilPixelFootprint = max\(fwidth/)
+  assert.match(fragmentShader, /dFdx\(soilTextureHeight\)/)
+  assert.match(fragmentShader, /normal = normalize\(/)
+})
+
+test('enables a restrained moisture-dependent clearcoat on physical soil materials', () => {
+  const sector = createSector(1, 70, 0x76563b)
+  const soilMaterial = new THREE.MeshPhysicalMaterial({
+    color: sector.userData.soilBaseColor,
+    map: sector.userData.soilMaterial.map,
+  })
+  sector.userData.soilMaterial = soilMaterial
+  sector.userData.soilBaseColor = soilMaterial.color.clone()
+  assert.ok(soilMaterial instanceof THREE.MeshPhysicalMaterial)
+
+  updateSoilMoistureEffects([sector])
+
+  const { fragmentShader } = compileSoilShader(sector)
+  assert.equal(soilMaterial.clearcoat, 0.16)
+  assert.equal(soilMaterial.clearcoatRoughness, 0.78)
+  assert.match(fragmentShader, /material\.clearcoat \*= soilWetClearcoat;/)
+  assert.match(fragmentShader, /material\.clearcoatRoughness = mix\(\s*0\.78,\s*0\.52,/)
 })
 
 test('clamps moisture below zero and above 100% without changing sector state', () => {
