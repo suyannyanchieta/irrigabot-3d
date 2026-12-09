@@ -59,6 +59,8 @@ function createSoilPBRTextures(options = {}) {
   const size = SOIL_TEXTURE_SIZE
   const seed = options.seed ?? 0x5a17a1
   const baseColor = options.baseColor ?? [158, 128, 91]
+  const textureSuffix = options.nameSuffix ?? 'primary'
+  const textureRepeat = options.repeat ?? 4
   const random = createSeededRandom(seed)
   const canvas = document.createElement('canvas')
   canvas.width = size
@@ -113,7 +115,7 @@ function createSoilPBRTextures(options = {}) {
   }
 
   context.putImageData(image, 0, 0)
-  const map = configureRepeatableTexture(new THREE.CanvasTexture(canvas), 'agricultural_soil_albedo_primary', 4)
+  const map = configureRepeatableTexture(new THREE.CanvasTexture(canvas), `agricultural_soil_albedo_${textureSuffix}`, textureRepeat)
   map.colorSpace = THREE.SRGBColorSpace
 
   const normalCanvas = document.createElement('canvas')
@@ -322,6 +324,11 @@ export function createFarm(scene) {
   terrain.castShadow = true
   terrainGroup.add(terrain)
   farm.add(terrainGroup)
+
+  const sectorsGroup = new THREE.Group()
+  sectorsGroup.name = 'planting_sectors'
+  farm.add(sectorsGroup)
+  scene.add(farm)
 
   const soilTextures = primarySoilTextures
   groundMaterial.needsUpdate = true
